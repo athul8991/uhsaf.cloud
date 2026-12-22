@@ -12,7 +12,11 @@ if (is_post()) {
     $account = (string) post('account', '');
     $password = (string) post('password', '');
     $portal = (string) post('portal', 'admin');
-    $auth = authenticate_portal($account, $password, $portal);
+    try {
+        $auth = authenticate_portal($account, $password, $portal);
+    } catch (Throwable $e) {
+        $auth = ['ok' => false, 'message' => 'Setup error: ' . $e->getMessage(), 'user' => null];
+    }
     if ($auth['ok']) {
         flash('success', 'Welcome back, ' . $auth['user']['name'] . '!');
         redirect('app/dashboard.php');

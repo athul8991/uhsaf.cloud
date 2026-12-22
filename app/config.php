@@ -17,4 +17,8 @@ return [
     'super_roles' => ['super_admin'],
 
     'notification_poll_ms' => 20000,
+
+    // Temporary diagnostic key: set e.g. 'uhsaf-check-123', then open
+    // https://yourdomain.com/app/check.php?key=uhsaf-check-123 (clear it after fixing).
+    'diag_key' => '',
 ];
