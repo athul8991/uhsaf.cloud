@@ -1,0 +1,110 @@
+<?php
+/** Shared portal layout (AppTheme saffron app bar + dark/light palette). */
+
+function render_header(string $title, string $active = '', array $extra = []): void
+{
+    $u = current_user();
+    $cfg = cfg();
+    $nav = [
+        ['dashboard.php', '▦', 'Dashboard', 'all'],
+        ['tasks.php', '✓', 'Tasks', 'all'],
+        ['leaves.php', '☘', 'Leaves', 'all'],
+        ['attendance.php', '◷', 'Attendance', 'all'],
+        ['visits.php', '◈', 'School Visits', 'all'],
+        ['notifications.php', '✉', 'Notifications', 'all'],
+        ['employees.php', '♣', 'Employees', 'admin'],
+        ['schools.php', '⌂', 'Schools', 'admin'],
+        ['registrations.php', '✎', 'Registrations', 'admin'],
+        ['reports.php', '▤', 'Reports', 'admin'],
+        ['users.php', '⚙', 'Users & Roles', 'super'],
+        ['settings.php', '⚑', 'Settings', 'super'],
+        ['profile.php', '☺', 'Profile', 'all'],
+    ];
+    $unread = 0;
+    try {
+        $filter = is_employee() && my_employee_record_id() ? ['_employeeRecordId' => my_employee_record_id()] : [];
+        $ns = safe_list('notifications', $filter);
+        foreach ($ns as $n) if (empty($n['is_read'])) $unread++;
+    } catch (Throwable) {}
+?>
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title><?= h($title) ?> · UHSAF Portal</title>
+  <link rel="stylesheet" href="<?= h(asset('css/portal.css')) ?>">
+</head>
+<body>
+<div id="ambient" aria-hidden="true">
+  <div class="orb one"></div><div class="orb two"></div>
+  <canvas id="ambient-canvas"></canvas>
+</div>
+<div id="cursor-glow" aria-hidden="true"></div>
+
+<header class="topbar">
+  <button class="icon-btn" data-sidebar-toggle title="Toggle menu">☰</button>
+  <a class="brand" href="<?= h(page_url('dashboard.php')) ?>">
+    <span class="brand-mark">U</span>
+    <span>UHSAF <span style="font-weight:500;opacity:.9">Portal</span></span>
+  </a>
+  <span class="spacer"></span>
+  <button class="icon-btn" data-theme-toggle></button>
+  <a class="icon-btn" href="<?= h(page_url('notifications.php')) ?>" title="Notifications">
+    ✉ <span class="badge-count" id="notif-count" <?= $unread ? '' : 'hidden' ?>><?= (int) $unread ?></span>
+  </a>
+  <a class="user-chip" href="<?= h(page_url('profile.php')) ?>">
+    <span class="avatar" style="background:rgba(255,255,255,.25);color:#fff"><?= h(strtoupper(u_substr(my_name(), 0, 1) ?: 'U')) ?></span>
+    <span class="user-name"><?= h(my_name()) ?></span>
+    <span style="opacity:.8;font-size:11px"><?= h(role_label(role())) ?></span>
+  </a>
+  <a class="icon-btn" href="<?= h(page_url('logout.php')) ?>" title="Sign out">↪</a>
+</header>
+
+<div class="shell">
+  <aside class="sidebar" id="sidebar">
+    <div class="section-label">Workspace</div>
+<?php foreach ($nav as [$file, $ico, $label, $minRole]):
+    if ($minRole === 'admin' && !is_admin()) continue;
+    if ($minRole === 'super' && !is_super()) continue;
+?>
+    <a class="<?= $active === $file ? 'active' : '' ?>" href="<?= h(page_url($file)) ?>">
+      <span class="ico"><?= $ico ?></span><span><?= h($label) ?></span>
+    </a>
+<?php endforeach; ?>
+    <div class="role-tag">
+      Signed in as
+      <strong><?= h(my_name()) ?></strong>
+      <?= h(role_label(role())) ?><?= my_employee_code() ? ' · ' . h(my_employee_code()) : '' ?>
+    </div>
+  </aside>
+  <main class="main">
+<?php foreach (['error', 'success', 'info'] as $k):
+    $msg = flash($k);
+    if ($msg): ?>
+    <div class="alert <?= $k ?>"><?= h($msg) ?></div>
+<?php endif; endforeach;
+if (!empty($GLOBALS['page_error'])): ?>
+    <div class="alert error">Database: <?= h($GLOBALS['page_error']) ?></div>
+<?php endif;
+if (!empty($extra['alert'])): ?>
+    <div class="alert info"><?= h($extra['alert']) ?></div>
+<?php endif; ?>
+<?php
+}
+
+function render_footer(): void
+{
+    $cfg = cfg();
+?>
+  </main>
+</div>
+<script>
+  window.UHSAF_NOTIF_URL = <?= json_encode(page_url('api/notifications-count.php')) ?>;
+  window.UHSAF_POLL_MS = <?= (int) ($cfg['notification_poll_ms'] ?? 20000) ?>;
+</script>
+<script src="<?= h(asset('js/portal.js')) ?>"></script>
+</body>
+</html>
+<?php
+}

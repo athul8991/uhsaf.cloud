@@ -1,0 +1,134 @@
+<?php
+/** Shared helpers for the UHSAF PHP portal (standalone MySQL). */
+
+function cfg(): array
+{
+    static $cfg = null;
+    if ($cfg === null) $cfg = require __DIR__ . '/../config.php';
+    return $cfg;
+}
+
+/** Compatibility alias: pages call noco()->list/get/create/update/destroy(). */
+function noco(): Store
+{
+    return store();
+}
+
+function h($v): string
+{
+    return htmlspecialchars((string) ($v ?? ''), ENT_QUOTES, 'UTF-8');
+}
+
+function asset(string $path): string
+{
+    return base_url('public/assets/' . ltrim($path, '/'));
+}
+
+function base_url(string $path = ''): string
+{
+    $b = rtrim(cfg()['base_url'], '/');
+    $p = '/' . ltrim($path, '/');
+    return $b . ($path === '' ? '/' : $p);
+}
+
+function page_url(string $page, array $query = []): string
+{
+    $url = base_url('app/' . ltrim($page, '/'));
+    if ($query) $url .= '?' . http_build_query($query);
+    return $url;
+}
+
+function redirect(string $path): void
+{
+    header('Location: ' . (str_starts_with($path, 'http') || str_starts_with($path, '/') ? $path : base_url($path)));
+    exit;
+}
+
+function is_post(): bool { return ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST'; }
+function post(string $key, $default = '') { return $_POST[$key] ?? $default; }
+function get_param(string $key, $default = '') { return $_GET[$key] ?? $default; }
+
+function csrf_token(): string
+{
+    if (empty($_SESSION['csrf'])) $_SESSION['csrf'] = bin2hex(random_bytes(32));
+    return $_SESSION['csrf'];
+}
+function csrf_field(): string { return '<input type="hidden" name="_csrf" value="' . h(csrf_token()) . '">'; }
+function verify_csrf(): void
+{
+    $token = (string) post('_csrf', $_SERVER['HTTP_X_CSRF_TOKEN'] ?? '');
+    if (!hash_equals(csrf_token(), $token)) { http_response_code(403); exit('Invalid session token. Please refresh and try again.'); }
+}
+
+function flash(string $key, ?string $msg = null)
+{
+    if ($msg === null) { $m = $_SESSION['flash'][$key] ?? null; unset($_SESSION['flash'][$key]); return $m; }
+    $_SESSION['flash'][$key] = $msg; return null;
+}
+
+function current_user(): ?array { return $_SESSION['user'] ?? null; }
+function role(): string { return (string) (current_user()['role'] ?? 'guest'); }
+function is_employee(): bool { return role() === 'employee'; }
+function is_admin(): bool { return in_array(role(), ['admin', 'super_admin'], true); }
+function is_super(): bool { return role() === 'super_admin'; }
+
+function require_login(): void { if (!current_user()) { flash('error', 'Please sign in to continue.'); redirect('app/login.php'); } }
+function require_admin(): void { require_login(); if (!is_admin()) { flash('error', 'Admin access required.'); redirect('app/dashboard.php'); } }
+function require_super(): void { require_login(); if (!is_super()) { flash('error', 'Super admin access required.'); redirect('app/dashboard.php'); } }
+
+function my_employee_record_id() { return current_user()['employee_record_id'] ?? null; }
+function my_employee_code(): string { return (string) (current_user()['employee_id'] ?? ''); }
+function my_name(): string { return (string) (current_user()['name'] ?? ''); }
+
+function fmt_date($v, string $format = 'd M Y'): string
+{
+    if (!$v) return '—';
+    $s = substr((string) $v, 0, 10);
+    $t = strtotime($s);
+    return $t ? date($format, $t) : (string) $v;
+}
+function fmt_time($v): string
+{
+    if (!$v) return '—';
+    $s = (string) $v;
+    if (preg_match('/(\d{2}:\d{2})/', $s, $m)) return $m[1];
+    return substr($s, 0, 16);
+}
+
+function badge(string $status): string
+{
+    $s = strtolower(trim((string) $status));
+    $class = match (true) {
+        str_contains($s, 'approve'), str_contains($s, 'active'), str_contains($s, 'complete'),
+        str_contains($s, 'done'), str_contains($s, 'checked'), str_contains($s, 'read') => 'ok',
+        str_contains($s, 'pending'), str_contains($s, 'progress'), str_contains($s, 'open'),
+        str_contains($s, 'unread'), str_contains($s, 'high') => 'warn',
+        str_contains($s, 'reject'), str_contains($s, 'cancel'), str_contains($s, 'inactive'),
+        str_contains($s, 'absent'), str_contains($s, 'low') => 'bad',
+        default => 'muted',
+    };
+    return '<span class="badge ' . $class . '">' . h($status ?: '—') . '</span>';
+}
+
+function safe_list(string $resource, array $filter = []): array
+{
+    try { return store()->list($resource, $filter); }
+    catch (Throwable $e) { $GLOBALS['page_error'] = $e->getMessage(); return []; }
+}
+
+function e($v): string { return h($v); }
+
+/** UTF-8-safe helpers that work even when PHP's mbstring extension is disabled. */
+function u_substr(string $s, int $start, ?int $length = null): string
+{
+    if (function_exists('mb_substr')) return mb_substr($s, $start, $length, 'UTF-8');
+    if ($length === null) return substr($s, $start);
+    return substr($s, $start, $length);
+}
+
+function u_strimwidth(string $s, int $start, int $width, string $marker = '…'): string
+{
+    if (function_exists('mb_strimwidth')) return mb_strimwidth($s, $start, $width, $marker, 'UTF-8');
+    if (strlen($s) <= $width) return $s;
+    return substr($s, $start, max(0, $width - strlen($marker))) . $marker;
+}

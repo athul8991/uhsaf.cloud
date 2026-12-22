@@ -1,0 +1,23 @@
+# Local secrets / environment overrides
+.env
+.env.*
+app/config.local.php
+*.log
+
+# Local database dumps containing test/live data
+uhsaf_portal_export.sql
+hostinger_import.sql
+hostinger_clean.sql
+database.sql
+
+# Uploads & generated files
+public/uploads/
+*.tmp
+
+# OS / editor files
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+*.swp
