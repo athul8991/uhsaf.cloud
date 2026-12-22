@@ -4,11 +4,11 @@ return [
     'base_url' => '', // set '/uhsaf' if hosted in a subfolder
 
     'db' => [
-        'host' => '127.0.0.1',
+        'host' => 'u245114243_uhsaf_portal',
         'port' => 3306,
-        'name' => 'uhsaf_portal',
+        'name' => 'u245114243_uhsaf_admin',
         'user' => 'root',
-        'pass' => '', // XAMPP default; change for production
+        'pass' => 'W!>0$BiW~f7', // XAMPP default; change for production
         'charset' => 'utf8mb4',
     ],
 
