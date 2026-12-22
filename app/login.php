@@ -2,8 +2,8 @@
 declare(strict_types=1);
 require_once __DIR__ . '/bootstrap.php';
 
-$portal = get_param('portal', 'auto');
-if (!in_array($portal, ['auto', 'admin', 'employee'], true)) $portal = 'auto';
+$portal = get_param('portal', 'admin');
+if (!in_array($portal, ['admin', 'employee'], true)) $portal = 'admin';
 if (current_user()) redirect('app/dashboard.php');
 
 $error = '';
@@ -11,7 +11,7 @@ if (is_post()) {
     verify_csrf();
     $account = (string) post('account', '');
     $password = (string) post('password', '');
-    $portal = (string) post('portal', 'auto');
+    $portal = (string) post('portal', 'admin');
     $auth = authenticate_portal($account, $password, $portal);
     if ($auth['ok']) {
         flash('success', 'Welcome back, ' . $auth['user']['name'] . '!');
@@ -50,7 +50,6 @@ if (is_post()) {
     <form method="post" action="<?= h(page_url('login.php', ['portal' => $portal])) ?>">
       <?= csrf_field() ?>
       <div class="portal-switch">
-        <button type="button" data-portal="auto" class="<?= $portal === 'auto' ? 'active' : '' ?>">Auto</button>
         <button type="button" data-portal="admin" class="<?= $portal === 'admin' ? 'active' : '' ?>">Admin</button>
         <button type="button" data-portal="employee" class="<?= $portal === 'employee' ? 'active' : '' ?>">Employee</button>
       </div>

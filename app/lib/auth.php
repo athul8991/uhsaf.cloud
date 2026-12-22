@@ -1,7 +1,7 @@
 <?php
 /** Authentication against the portal's separate super_admins / admins / users (employee) tables. */
 
-function authenticate_portal(string $account, string $password, string $portal = 'auto'): array
+function authenticate_portal(string $account, string $password, string $portal = 'admin'): array
 {
     $account = trim($account);
     if ($account === '' || $password === '') {
@@ -17,9 +17,12 @@ function authenticate_portal(string $account, string $password, string $portal =
     }
 
     $role = (string) $row['role'];
-    // Employee accounts can never enter the admin portal.
+    // Employee accounts can never enter the admin portal; admin accounts use the Admin tab.
     if ($portal === 'admin' && $role === 'employee') {
         return ['ok' => false, 'message' => 'Admin access required. Employee accounts cannot sign in to the admin portal.', 'user' => null];
+    }
+    if ($portal === 'employee' && $role !== 'employee') {
+        return ['ok' => false, 'message' => 'Please sign in from the Admin tab.', 'user' => null];
     }
 
     $employee = null;
