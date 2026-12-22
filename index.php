@@ -26,7 +26,7 @@ $siteName = "My PHP Website";
 
 <section class="hero" id="home">
     <div class="container">
-        <h1>Welcome to My Website</h1>
+        <h1>Welcome to My UHSAF</h1>
         <p>A simple website built using PHP, HTML and CSS.</p>
         <a href="#about" class="btn">Explore More</a>
     </div>
