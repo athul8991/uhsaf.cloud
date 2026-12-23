@@ -31,16 +31,25 @@ function base_url(string $path = ''): string
     return $b . ($path === '' ? '/' : $p);
 }
 
+/** Clean route helper: page_url('dashboard') => /dashboard */
 function page_url(string $page, array $query = []): string
 {
-    $url = base_url('app/' . ltrim($page, '/'));
+    $page = trim($page, '/');
+    $page = preg_replace('/\.php$/i', '', $page) ?? $page;
+    $url = base_url($page === '' ? '/' : $page);
     if ($query) $url .= '?' . http_build_query($query);
     return $url;
 }
 
 function redirect(string $path): void
 {
-    header('Location: ' . (str_starts_with($path, 'http') || str_starts_with($path, '/') ? $path : base_url($path)));
+    if (str_starts_with($path, 'http') || str_starts_with($path, '/')) {
+        header('Location: ' . $path);
+        exit;
+    }
+    // Allow legacy "app/login.php" style calls.
+    $path = preg_replace('#^app/#', '', trim($path)) ?? trim($path);
+    header('Location: ' . page_url($path));
     exit;
 }
 
@@ -72,9 +81,9 @@ function is_employee(): bool { return role() === 'employee'; }
 function is_admin(): bool { return in_array(role(), ['admin', 'super_admin'], true); }
 function is_super(): bool { return role() === 'super_admin'; }
 
-function require_login(): void { if (!current_user()) { flash('error', 'Please sign in to continue.'); redirect('app/login.php'); } }
-function require_admin(): void { require_login(); if (!is_admin()) { flash('error', 'Admin access required.'); redirect('app/dashboard.php'); } }
-function require_super(): void { require_login(); if (!is_super()) { flash('error', 'Super admin access required.'); redirect('app/dashboard.php'); } }
+function require_login(): void { if (!current_user()) { flash('error', 'Please sign in to continue.'); redirect('login'); } }
+function require_admin(): void { require_login(); if (!is_admin()) { flash('error', 'Admin access required.'); redirect('dashboard'); } }
+function require_super(): void { require_login(); if (!is_super()) { flash('error', 'Super admin access required.'); redirect('dashboard'); } }
 
 function my_employee_record_id() { return current_user()['employee_record_id'] ?? null; }
 function my_employee_code(): string { return (string) (current_user()['employee_id'] ?? ''); }

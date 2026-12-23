@@ -11,7 +11,7 @@ if (is_post()) {
         if (post('action') === 'delete' && is_super()) {
             noco()->destroy('schools', post('id'));
             flash('success', 'School deleted.');
-            redirect('app/schools.php');
+            redirect('schools');
         }
         $data = [
             'school_name'          => trim((string) post('school_name', '')),
@@ -30,7 +30,7 @@ if (is_post()) {
         $id = (string) post('id', '');
         if ($id !== '') { noco()->update('schools', $id, $data); flash('success', 'School updated.'); }
         else { noco()->create('schools', $data); flash('success', 'School added.'); }
-        redirect('app/schools.php');
+        redirect('schools');
     } catch (Throwable $e) { $error = $e->getMessage(); }
 }
 
@@ -57,10 +57,10 @@ render_header('Schools', 'schools.php');
 </div>
 <?php if ($error): ?><div class="alert error"><?= h($error) ?></div><?php endif; ?>
 
-<form class="search-bar" method="get" action="<?= h(page_url('schools.php')) ?>">
+<form class="search-bar" method="get" action="<?= h(page_url('schools')) ?>">
   <input type="search" name="q" placeholder="Search school, code, city…" value="<?= h(get_param('q', '')) ?>">
   <button class="btn blue sm" type="submit">Search</button>
-  <a class="btn ghost sm" href="<?= h(page_url('schools.php')) ?>">Clear</a>
+  <a class="btn ghost sm" href="<?= h(page_url('schools')) ?>">Clear</a>
 </form>
 
 <div class="table-wrap">
@@ -78,9 +78,9 @@ render_header('Schools', 'schools.php');
         <td><?= h($s['coordinator_number'] ?: '—') ?></td>
         <td><?= h(implode(', ', array_filter([$s['favourite_date_1'] ?? '', $s['favourite_date_2'] ?? '', $s['favourite_date_3'] ?? ''])) ?: '—') ?></td>
         <td class="row-actions">
-          <a class="btn sm ghost" href="<?= h(page_url('schools.php', ['edit' => $s['id']])) ?>">Edit</a>
+          <a class="btn sm ghost" href="<?= h(page_url('schools', ['edit' => $s['id']])) ?>">Edit</a>
           <?php if (is_super()): ?>
-            <form method="post" action="<?= h(page_url('schools.php')) ?>" onsubmit="return confirm('Delete this school?')">
+            <form method="post" action="<?= h(page_url('schools')) ?>" onsubmit="return confirm('Delete this school?')">
               <?= csrf_field() ?><input type="hidden" name="action" value="delete"><input type="hidden" name="id" value="<?= h($s['id']) ?>">
               <button class="btn sm danger" type="submit">Delete</button>
             </form>
@@ -96,7 +96,7 @@ render_header('Schools', 'schools.php');
 <div class="modal-backdrop" id="school-modal" <?= $editing || get_param('new') === '1' || is_post() ? '' : 'hidden' ?>>
   <div class="modal">
     <header><h3><?= $editing ? 'Edit School' : 'Add School' ?></h3><button class="btn ghost sm" type="button" data-close-modal="school-modal">✕</button></header>
-    <form method="post" action="<?= h(page_url('schools.php')) ?>">
+    <form method="post" action="<?= h(page_url('schools')) ?>">
       <?= csrf_field() ?><input type="hidden" name="action" value="save">
       <?php if ($editing): ?><input type="hidden" name="id" value="<?= h($editing['id']) ?>"><?php endif; ?>
       <div class="body"><div class="form-grid">

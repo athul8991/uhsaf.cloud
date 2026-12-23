@@ -26,7 +26,7 @@ if (is_post()) {
             ]);
             flash('success', 'Notification sent to employee.');
         }
-        redirect('app/notifications.php');
+        redirect('notifications');
     } catch (Throwable $e) {
         $error = $e->getMessage();
     }
@@ -64,7 +64,7 @@ render_header('Notifications', 'notifications.php');
         </div>
       </div>
       <?php if (empty($n['is_read'])): ?>
-        <form method="post" action="<?= h(page_url('notifications.php')) ?>">
+        <form method="post" action="<?= h(page_url('notifications')) ?>">
           <?= csrf_field() ?><input type="hidden" name="action" value="read"><input type="hidden" name="id" value="<?= h($n['id']) ?>">
           <button class="btn sm ghost" type="submit">Mark read</button>
         </form>
@@ -79,7 +79,7 @@ render_header('Notifications', 'notifications.php');
 <div class="modal-backdrop" id="notif-modal" <?= is_post() ? '' : 'hidden' ?>>
   <div class="modal">
     <header><h3>Send Notification</h3><button class="btn ghost sm" type="button" data-close-modal="notif-modal">✕</button></header>
-    <form method="post" action="<?= h(page_url('notifications.php')) ?>">
+    <form method="post" action="<?= h(page_url('notifications')) ?>">
       <?= csrf_field() ?><input type="hidden" name="action" value="send">
       <div class="body">
         <div class="form-grid">

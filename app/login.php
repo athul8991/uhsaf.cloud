@@ -4,7 +4,7 @@ require_once __DIR__ . '/bootstrap.php';
 
 $portal = get_param('portal', 'admin');
 if (!in_array($portal, ['admin', 'employee'], true)) $portal = 'admin';
-if (current_user()) redirect('app/dashboard.php');
+if (current_user()) redirect('dashboard');
 
 $error = '';
 if (is_post()) {
@@ -19,7 +19,7 @@ if (is_post()) {
     }
     if ($auth['ok']) {
         flash('success', 'Welcome back, ' . $auth['user']['name'] . '!');
-        redirect('app/dashboard.php');
+        redirect('dashboard');
     }
     $error = $auth['message'];
 }
@@ -51,7 +51,7 @@ if (is_post()) {
     <?php if ($error): ?><div class="alert error"><?= h($error) ?></div><?php endif; ?>
     <?php $m = flash('success'); if ($m): ?><div class="alert success"><?= h($m) ?></div><?php endif; ?>
 
-    <form method="post" action="<?= h(page_url('login.php', ['portal' => $portal])) ?>">
+    <form method="post" action="<?= h(page_url('login', ['portal' => $portal])) ?>">
       <?= csrf_field() ?>
       <div class="portal-switch">
         <button type="button" data-portal="admin" class="<?= $portal === 'admin' ? 'active' : '' ?>">Admin</button>

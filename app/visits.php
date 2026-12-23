@@ -36,7 +36,7 @@ if (is_post()) {
             'employee_record_id'       => $recId,
         ]);
         flash('success', 'School visit recorded.');
-        redirect('app/visits.php');
+        redirect('visits');
     } catch (Throwable $e) {
         $error = $e->getMessage();
     }
@@ -75,10 +75,10 @@ render_header('School Visits', 'visits.php');
 </div>
 <?php if ($error): ?><div class="alert error"><?= h($error) ?></div><?php endif; ?>
 
-<form class="search-bar" method="get" action="<?= h(page_url('visits.php')) ?>">
+<form class="search-bar" method="get" action="<?= h(page_url('visits')) ?>">
   <input type="search" name="q" placeholder="Search school, city, area…" value="<?= h(get_param('q', '')) ?>">
   <button class="btn blue sm" type="submit">Search</button>
-  <a class="btn ghost sm" href="<?= h(page_url('visits.php')) ?>">Clear</a>
+  <a class="btn ghost sm" href="<?= h(page_url('visits')) ?>">Clear</a>
 </form>
 
 <div class="table-wrap">
@@ -106,7 +106,7 @@ render_header('School Visits', 'visits.php');
 <div class="modal-backdrop" id="visit-modal" <?= get_param('new') === '1' || is_post() ? '' : 'hidden' ?>>
   <div class="modal">
     <header><h3>Record School Visit</h3><button class="btn ghost sm" type="button" data-close-modal="visit-modal">✕</button></header>
-    <form method="post" action="<?= h(page_url('visits.php')) ?>">
+    <form method="post" action="<?= h(page_url('visits')) ?>">
       <?= csrf_field() ?>
       <div class="body">
         <div class="form-grid">

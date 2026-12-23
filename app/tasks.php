@@ -23,7 +23,7 @@ if (is_post()) {
         if ($action === 'delete' && is_super()) {
             noco()->destroy('tasks', post('id'));
             flash('success', 'Task deleted.');
-            redirect('app/tasks.php');
+            redirect('tasks');
         }
         if ($action === 'status') {
             $status = post('status', 'Completed');
@@ -31,7 +31,7 @@ if (is_post()) {
             if (strtolower($status) === 'completed') $patch['completed_date'] = date('Y-m-d');
             noco()->update('tasks', post('id'), $patch);
             flash('success', 'Task status updated.');
-            redirect('app/tasks.php');
+            redirect('tasks');
         }
 
         // Create or update task (exact admin portal form fields, no Status field)
@@ -87,7 +87,7 @@ if (is_post()) {
             }
             flash('success', 'Task assigned' . ($recordId ? ' and employee notified' : '') . '.');
         }
-        redirect('app/tasks.php');
+        redirect('tasks');
     } catch (Throwable $e) {
         $error = $e->getMessage();
     }
@@ -129,7 +129,7 @@ render_header('Tasks', 'tasks.php');
 
 <?php if ($error): ?><div class="alert error"><?= h($error) ?></div><?php endif; ?>
 
-<form class="search-bar" method="get" action="<?= h(page_url('tasks.php')) ?>">
+<form class="search-bar" method="get" action="<?= h(page_url('tasks')) ?>">
   <input type="search" name="q" placeholder="Search title, employee, assigner…" value="<?= h(get_param('q', '')) ?>">
   <select name="status">
     <option value="">All statuses</option>
@@ -138,7 +138,7 @@ render_header('Tasks', 'tasks.php');
     <?php endforeach; ?>
   </select>
   <button class="btn blue sm" type="submit">Filter</button>
-  <a class="btn ghost sm" href="<?= h(page_url('tasks.php')) ?>">Clear</a>
+  <a class="btn ghost sm" href="<?= h(page_url('tasks')) ?>">Clear</a>
 </form>
 
 <div class="table-wrap">
@@ -159,15 +159,15 @@ render_header('Tasks', 'tasks.php');
         <td><?= badge($t['priority'] ?? '') ?></td>
         <td><?= badge($t['status'] ?? 'Pending') ?></td>
         <td class="row-actions">
-          <a class="btn sm ghost" href="<?= h(page_url('tasks.php', ['edit' => $t['id']])) ?>">Edit</a>
+          <a class="btn sm ghost" href="<?= h(page_url('tasks', ['edit' => $t['id']])) ?>">Edit</a>
           <?php if (strtolower((string) ($t['status'] ?? '')) !== 'completed'): ?>
-            <form method="post" action="<?= h(page_url('tasks.php')) ?>" onsubmit="return confirm('Mark this task completed?')">
+            <form method="post" action="<?= h(page_url('tasks')) ?>" onsubmit="return confirm('Mark this task completed?')">
               <?= csrf_field() ?><input type="hidden" name="action" value="status"><input type="hidden" name="id" value="<?= h($t['id']) ?>"><input type="hidden" name="status" value="Completed">
               <button class="btn sm" type="submit">Complete</button>
             </form>
           <?php endif; ?>
           <?php if (is_super()): ?>
-            <form method="post" action="<?= h(page_url('tasks.php')) ?>" onsubmit="return confirm('Delete this task?')">
+            <form method="post" action="<?= h(page_url('tasks')) ?>" onsubmit="return confirm('Delete this task?')">
               <?= csrf_field() ?><input type="hidden" name="action" value="delete"><input type="hidden" name="id" value="<?= h($t['id']) ?>">
               <button class="btn sm danger" type="submit">Delete</button>
             </form>
@@ -187,7 +187,7 @@ render_header('Tasks', 'tasks.php');
       <h3><?= $editing ? 'Edit Task' : 'Assign New Task' ?></h3>
       <button class="btn ghost sm" type="button" data-close-modal="task-modal">✕</button>
     </header>
-    <form method="post" action="<?= h(page_url('tasks.php')) ?>">
+    <form method="post" action="<?= h(page_url('tasks')) ?>">
       <?= csrf_field() ?>
       <input type="hidden" name="action" value="save">
       <?php if ($editing): ?>

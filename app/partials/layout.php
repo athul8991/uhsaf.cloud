@@ -5,20 +5,20 @@ function render_header(string $title, string $active = '', array $extra = []): v
 {
     $u = current_user();
     $cfg = cfg();
-    $nav = [
-        ['dashboard.php', '▦', 'Dashboard', 'all'],
-        ['tasks.php', '✓', 'Tasks', 'all'],
-        ['leaves.php', '☘', 'Leaves', 'all'],
-        ['attendance.php', '◷', 'Attendance', 'all'],
-        ['visits.php', '◈', 'School Visits', 'all'],
-        ['notifications.php', '✉', 'Notifications', 'all'],
-        ['employees.php', '♣', 'Employees', 'admin'],
-        ['schools.php', '⌂', 'Schools', 'admin'],
-        ['registrations.php', '✎', 'Registrations', 'admin'],
-        ['reports.php', '▤', 'Reports', 'admin'],
-        ['users.php', '⚙', 'Users & Roles', 'super'],
-        ['settings.php', '⚑', 'Settings', 'super'],
-        ['profile.php', '☺', 'Profile', 'all'],
+        $nav = [
+        ['dashboard', '&#9632;', 'Dashboard', 'all'],
+        ['tasks', '&#10003;', 'Tasks', 'all'],
+        ['leaves', '&#9788;', 'Leaves', 'all'],
+        ['attendance', '&#9673;', 'Attendance', 'all'],
+        ['visits', '&#9672;', 'School Visits', 'all'],
+        ['notifications', '&#9993;', 'Notifications', 'all'],
+        ['employees', '&#9823;', 'Employees', 'admin'],
+        ['schools', '&#8962;', 'Schools', 'admin'],
+        ['registrations', '&#9998;', 'Registrations', 'admin'],
+        ['reports', '&#9636;', 'Reports', 'admin'],
+        ['users', '&#9881;', 'Admins', 'super'],
+        ['settings', '&#9881;', 'Settings', 'super'],
+        ['profile', '&#9679;', 'Profile', 'all'],
     ];
     $unread = 0;
     try {
@@ -44,21 +44,21 @@ function render_header(string $title, string $active = '', array $extra = []): v
 
 <header class="topbar">
   <button class="icon-btn" data-sidebar-toggle title="Toggle menu">☰</button>
-  <a class="brand" href="<?= h(page_url('dashboard.php')) ?>">
+  <a class="brand" href="<?= h(page_url('dashboard')) ?>">
     <span class="brand-mark">U</span>
     <span>UHSAF <span style="font-weight:500;opacity:.9">Portal</span></span>
   </a>
   <span class="spacer"></span>
   <button class="icon-btn" data-theme-toggle></button>
-  <a class="icon-btn" href="<?= h(page_url('notifications.php')) ?>" title="Notifications">
+  <a class="icon-btn" href="<?= h(page_url('notifications')) ?>" title="Notifications">
     ✉ <span class="badge-count" id="notif-count" <?= $unread ? '' : 'hidden' ?>><?= (int) $unread ?></span>
   </a>
-  <a class="user-chip" href="<?= h(page_url('profile.php')) ?>">
+  <a class="user-chip" href="<?= h(page_url('profile')) ?>">
     <span class="avatar" style="background:rgba(255,255,255,.25);color:#fff"><?= h(strtoupper(u_substr(my_name(), 0, 1) ?: 'U')) ?></span>
     <span class="user-name"><?= h(my_name()) ?></span>
     <span style="opacity:.8;font-size:11px"><?= h(role_label(role())) ?></span>
   </a>
-  <a class="icon-btn" href="<?= h(page_url('logout.php')) ?>" title="Sign out">↪</a>
+  <a class="icon-btn" href="<?= h(page_url('logout')) ?>" title="Sign out">↪</a>
 </header>
 
 <div class="shell">
@@ -100,7 +100,7 @@ function render_footer(): void
   </main>
 </div>
 <script>
-  window.UHSAF_NOTIF_URL = <?= json_encode(page_url('api/notifications-count.php')) ?>;
+  window.UHSAF_NOTIF_URL = <?= json_encode(page_url('api/notifications-count')) ?>;
   window.UHSAF_POLL_MS = <?= (int) ($cfg['notification_poll_ms'] ?? 20000) ?>;
 </script>
 <script src="<?= h(asset('js/portal.js')) ?>"></script>

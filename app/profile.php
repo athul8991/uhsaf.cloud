@@ -56,7 +56,7 @@ render_header('Profile', 'profile.php');
 
   <section class="card">
     <h2><span class="accent"></span>Change Password</h2>
-    <form method="post" action="<?= h(page_url('profile.php')) ?>" style="display:grid;gap:13px">
+    <form method="post" action="<?= h(page_url('profile')) ?>" style="display:grid;gap:13px">
       <?= csrf_field() ?>
       <label class="field">Current password <input name="current_password" type="password" required></label>
       <label class="field">New password <input name="new_password" type="password" minlength="6" required></label>

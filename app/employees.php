@@ -12,7 +12,7 @@ if (is_post()) {
         if ($action === 'delete' && is_super()) {
             noco()->destroy('employees', post('id'));
             flash('success', 'Employee deleted.');
-            redirect('app/employees.php');
+            redirect('employees');
         }
         $data = [
             'full_name'    => trim((string) post('full_name', '')),
@@ -26,7 +26,7 @@ if (is_post()) {
         $id = (string) post('id', '');
         if ($id !== '') { noco()->update('employees', $id, $data); flash('success', 'Employee updated.'); }
         else { noco()->create('employees', $data); flash('success', 'Employee added.'); }
-        redirect('app/employees.php');
+        redirect('employees');
     } catch (Throwable $e) { $error = $e->getMessage(); }
 }
 
@@ -57,10 +57,10 @@ render_header('Employees', 'employees.php');
 </div>
 <?php if ($error): ?><div class="alert error"><?= h($error) ?></div><?php endif; ?>
 
-<form class="search-bar" method="get" action="<?= h(page_url('employees.php')) ?>">
+<form class="search-bar" method="get" action="<?= h(page_url('employees')) ?>">
   <input type="search" name="q" placeholder="Search name, code, email, department…" value="<?= h(get_param('q', '')) ?>">
   <button class="btn blue sm" type="submit">Search</button>
-  <a class="btn ghost sm" href="<?= h(page_url('employees.php')) ?>">Clear</a>
+  <a class="btn ghost sm" href="<?= h(page_url('employees')) ?>">Clear</a>
 </form>
 
 <div class="table-wrap">
@@ -79,9 +79,9 @@ render_header('Employees', 'employees.php');
         <td><?= h(fmt_date($e['joining_date'] ?? null)) ?></td>
         <td><?= badge($e['status'] ?? 'Active') ?></td>
         <td class="row-actions">
-          <a class="btn sm ghost" href="<?= h(page_url('employees.php', ['edit' => $e['id']])) ?>">Edit</a>
+          <a class="btn sm ghost" href="<?= h(page_url('employees', ['edit' => $e['id']])) ?>">Edit</a>
           <?php if (is_super()): ?>
-            <form method="post" action="<?= h(page_url('employees.php')) ?>" onsubmit="return confirm('Delete this employee?')">
+            <form method="post" action="<?= h(page_url('employees')) ?>" onsubmit="return confirm('Delete this employee?')">
               <?= csrf_field() ?><input type="hidden" name="action" value="delete"><input type="hidden" name="id" value="<?= h($e['id']) ?>">
               <button class="btn sm danger" type="submit">Delete</button>
             </form>
@@ -97,7 +97,7 @@ render_header('Employees', 'employees.php');
 <div class="modal-backdrop" id="emp-modal" <?= $editing || get_param('new') === '1' || is_post() ? '' : 'hidden' ?>>
   <div class="modal">
     <header><h3><?= $editing ? 'Edit Employee' : 'Add Employee' ?></h3><button class="btn ghost sm" type="button" data-close-modal="emp-modal">✕</button></header>
-    <form method="post" action="<?= h(page_url('employees.php')) ?>">
+    <form method="post" action="<?= h(page_url('employees')) ?>">
       <?= csrf_field() ?><input type="hidden" name="action" value="save">
       <?php if ($editing): ?><input type="hidden" name="id" value="<?= h($editing['id']) ?>"><?php endif; ?>
       <div class="body"><div class="form-grid">

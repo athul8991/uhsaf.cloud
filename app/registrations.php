@@ -12,7 +12,7 @@ if (is_post()) {
         if (post('action') === 'delete' && is_super()) {
             noco()->destroy('registrations', post('id'));
             flash('success', 'Registration deleted.');
-            redirect('app/registrations.php');
+            redirect('registrations');
         }
         noco()->create('registrations', [
             'student_name' => trim((string) post('student_name', '')),
@@ -24,7 +24,7 @@ if (is_post()) {
             'school_id'    => trim((string) post('school_id', '')) ?: null,
         ]);
         flash('success', 'Student registration added.');
-        redirect('app/registrations.php');
+        redirect('registrations');
     } catch (Throwable $e) { $error = $e->getMessage(); }
 }
 
@@ -50,10 +50,10 @@ render_header('Student Registrations', 'registrations.php');
 </div>
 <?php if ($error): ?><div class="alert error"><?= h($error) ?></div><?php endif; ?>
 
-<form class="search-bar" method="get" action="<?= h(page_url('registrations.php')) ?>">
+<form class="search-bar" method="get" action="<?= h(page_url('registrations')) ?>">
   <input type="search" name="q" placeholder="Search student, school, event…" value="<?= h(get_param('q', '')) ?>">
   <button class="btn blue sm" type="submit">Search</button>
-  <a class="btn ghost sm" href="<?= h(page_url('registrations.php')) ?>">Clear</a>
+  <a class="btn ghost sm" href="<?= h(page_url('registrations')) ?>">Clear</a>
 </form>
 
 <div class="table-wrap">
@@ -71,7 +71,7 @@ render_header('Student Registrations', 'registrations.php');
         <td><?= h($r['phone_number'] ?: '—') ?></td>
         <td><?= h($r['amount'] ?? '—') ?></td>
         <td><?= h(fmt_date($r['created_at'] ?? null)) ?></td>
-        <td><?php if (is_super()): ?><form method="post" action="<?= h(page_url('registrations.php')) ?>" onsubmit="return confirm('Delete this registration?')"><?= csrf_field() ?><input type="hidden" name="action" value="delete"><input type="hidden" name="id" value="<?= h($r['id']) ?>"><button class="btn sm danger" type="submit">✕</button></form><?php endif; ?></td>
+        <td><?php if (is_super()): ?><form method="post" action="<?= h(page_url('registrations')) ?>" onsubmit="return confirm('Delete this registration?')"><?= csrf_field() ?><input type="hidden" name="action" value="delete"><input type="hidden" name="id" value="<?= h($r['id']) ?>"><button class="btn sm danger" type="submit">✕</button></form><?php endif; ?></td>
       </tr>
     <?php endforeach; ?>
     </tbody>
@@ -82,7 +82,7 @@ render_header('Student Registrations', 'registrations.php');
 <div class="modal-backdrop" id="reg-modal" <?= get_param('new') === '1' || is_post() ? '' : 'hidden' ?>>
   <div class="modal">
     <header><h3>Add Student Registration</h3><button class="btn ghost sm" type="button" data-close-modal="reg-modal">✕</button></header>
-    <form method="post" action="<?= h(page_url('registrations.php')) ?>">
+    <form method="post" action="<?= h(page_url('registrations')) ?>">
       <?= csrf_field() ?><input type="hidden" name="action" value="save">
       <div class="body"><div class="form-grid">
         <label class="field">Student name <input name="student_name" required></label>

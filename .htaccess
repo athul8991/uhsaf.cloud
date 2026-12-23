@@ -1,1 +1,26 @@
 Options -Indexes
+RewriteEngine On
+
+# Block sensitive files from direct web access
+<FilesMatch "(^\.env|\.sql$|\.md$|^config\.php$|^config\.local\.php$)$">
+  <IfModule mod_authz_core.c>
+    Require all denied
+  </IfModule>
+  <IfModule !mod_authz_core.c>
+    Deny from all
+  </IfModule>
+</FilesMatch>
+
+# Serve existing files/directories as-is
+RewriteCond %{REQUEST_FILENAME} -f [OR]
+RewriteCond %{REQUEST_FILENAME} -d
+RewriteRule ^ - [L]
+
+# Clean API routes: /api/name -> app/api/name.php
+RewriteRule ^api/([a-z0-9_-]+)$ app/api/$1.php [L,NC,QSA]
+
+# Clean app routes: /dashboard -> app/dashboard.php
+RewriteRule ^([a-z0-9_-]+)$ app/$1.php [L,NC,QSA]
+
+# Fallback front controller
+RewriteRule ^ index.php [L,QSA]

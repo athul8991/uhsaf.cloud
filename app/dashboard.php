@@ -63,11 +63,11 @@ render_header('Dashboard', 'dashboard.php');
   <div class="actions">
     <button class="btn ghost" data-refresh>↻ Refresh</button>
     <?php if (is_admin()): ?>
-      <a class="btn primary" href="<?= h(page_url('tasks.php', ['new' => 1])) ?>">+ Assign Task</a>
-      <a class="btn" href="<?= h(page_url('employees.php', ['new' => 1])) ?>">+ Employee</a>
+      <a class="btn primary" href="<?= h(page_url('tasks', ['new' => 1])) ?>">+ Assign Task</a>
+      <a class="btn" href="<?= h(page_url('employees', ['new' => 1])) ?>">+ Employee</a>
     <?php else: ?>
-      <a class="btn primary" href="<?= h(page_url('leaves.php', ['new' => 1])) ?>">+ Apply Leave</a>
-      <a class="btn" href="<?= h(page_url('attendance.php', ['checkin' => 1])) ?>">◷ Check In</a>
+      <a class="btn primary" href="<?= h(page_url('leaves', ['new' => 1])) ?>">+ Apply Leave</a>
+      <a class="btn" href="<?= h(page_url('attendance', ['checkin' => 1])) ?>">◷ Check In</a>
     <?php endif; ?>
   </div>
 </div>
@@ -134,21 +134,21 @@ render_header('Dashboard', 'dashboard.php');
       <?php foreach (array_slice($pl, 0, 6) as $l): ?>
         <tr><td><?= h($l['employee_name'] ?: $l['employee_id'] ?: '—') ?></td><td><?= h($l['leave_type'] ?? '—') ?></td>
         <td><?= h(fmt_date($l['from_date'] ?? null)) ?></td><td><?= h(fmt_date($l['to_date'] ?? null)) ?></td>
-        <td><a class="btn sm blue" href="<?= h(page_url('leaves.php')) ?>">Review</a></td></tr>
+        <td><a class="btn sm blue" href="<?= h(page_url('leaves')) ?>">Review</a></td></tr>
       <?php endforeach; ?></tbody></table></div>
     <?php endif; ?>
   </section>
   <section class="card">
     <h2><span class="accent"></span>Quick Actions</h2>
     <div class="chips">
-      <a class="btn sm ghost" href="<?= h(page_url('tasks.php', ['new' => 1])) ?>">+ Assign Task</a>
-      <a class="btn sm ghost" href="<?= h(page_url('leaves.php')) ?>">☘ Review Leaves</a>
-      <a class="btn sm ghost" href="<?= h(page_url('attendance.php')) ?>">◷ Attendance</a>
-      <a class="btn sm ghost" href="<?= h(page_url('visits.php')) ?>">◈ School Visits</a>
-      <a class="btn sm ghost" href="<?= h(page_url('schools.php')) ?>">⌂ Schools</a>
-      <a class="btn sm ghost" href="<?= h(page_url('registrations.php')) ?>">✎ Registrations</a>
-      <a class="btn sm ghost" href="<?= h(page_url('reports.php')) ?>">▤ Reports</a>
-      <?php if (is_super()): ?><a class="btn sm primary" href="<?= h(page_url('users.php')) ?>">⚙ Users &amp; Roles</a><?php endif; ?>
+      <a class="btn sm ghost" href="<?= h(page_url('tasks', ['new' => 1])) ?>">+ Assign Task</a>
+      <a class="btn sm ghost" href="<?= h(page_url('leaves')) ?>">☘ Review Leaves</a>
+      <a class="btn sm ghost" href="<?= h(page_url('attendance')) ?>">◷ Attendance</a>
+      <a class="btn sm ghost" href="<?= h(page_url('visits')) ?>">◈ School Visits</a>
+      <a class="btn sm ghost" href="<?= h(page_url('schools')) ?>">⌂ Schools</a>
+      <a class="btn sm ghost" href="<?= h(page_url('registrations')) ?>">✎ Registrations</a>
+      <a class="btn sm ghost" href="<?= h(page_url('reports')) ?>">▤ Reports</a>
+      <?php if (is_super()): ?><a class="btn sm primary" href="<?= h(page_url("users")) ?>">⚙ Admins</a><?php endif; ?>
     </div>
     <div style="margin-top:14px;color:var(--text-muted);font-size:12.5px">
       Checked-in today: <strong style="color:var(--strong)"><?= $todayAttendance ?></strong> ·
@@ -173,11 +173,11 @@ render_header('Dashboard', 'dashboard.php');
   </section>
   <section class="card">
     <h2><span class="accent"></span>Super Admin Controls</h2>
-    <p style="color:var(--text-muted);font-size:13px">Only Super Admin can manage accounts in <code>super_admins</code>, <code>admins</code> and <code>users</code>, and view database Settings.</p>
+    <p style="color:var(--text-muted);font-size:13px">Only Super Admin can register/manage Admin accounts and view database Settings.</p>
     <div class="chips">
-      <a class="btn sm primary" href="<?= h(page_url('users.php')) ?>">⚙ Users &amp; Roles</a>
-      <a class="btn sm ghost" href="<?= h(page_url('settings.php')) ?>">▤ Settings</a>
-      <a class="btn sm ghost" href="<?= h(page_url('reports.php')) ?>">▤ Reports</a>
+      <a class="btn sm primary" href="<?= h(page_url("users")) ?>">⚙ Admins</a>
+      <a class="btn sm ghost" href="<?= h(page_url('settings')) ?>">▤ Settings</a>
+      <a class="btn sm ghost" href="<?= h(page_url('reports')) ?>">▤ Reports</a>
     </div>
   </section>
 </div>

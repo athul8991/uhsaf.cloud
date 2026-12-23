@@ -35,12 +35,12 @@ if (is_post()) {
                 } catch (Throwable) {}
             }
             flash('success', 'Leave ' . strtolower($status) . '.');
-            redirect('app/leaves.php');
+            redirect('leaves');
         }
         if ($action === 'delete' && is_super()) {
             noco()->destroy('leaves', post('id'));
             flash('success', 'Leave request deleted.');
-            redirect('app/leaves.php');
+            redirect('leaves');
         }
 
         // Apply leave
@@ -73,7 +73,7 @@ if (is_post()) {
             'employee_id'        => $empCode,
         ]);
         flash('success', 'Leave request submitted.');
-        redirect('app/leaves.php');
+        redirect('leaves');
     } catch (Throwable $e) {
         $error = $e->getMessage();
     }
@@ -108,7 +108,7 @@ render_header('Leaves', 'leaves.php');
 
 <?php if ($error): ?><div class="alert error"><?= h($error) ?></div><?php endif; ?>
 
-<form class="search-bar" method="get" action="<?= h(page_url('leaves.php')) ?>">
+<form class="search-bar" method="get" action="<?= h(page_url('leaves')) ?>">
   <select name="status">
     <option value="">All statuses</option>
     <?php foreach (['Pending', 'Approved', 'Rejected'] as $s): ?>
@@ -116,7 +116,7 @@ render_header('Leaves', 'leaves.php');
     <?php endforeach; ?>
   </select>
   <button class="btn blue sm" type="submit">Filter</button>
-  <a class="btn ghost sm" href="<?= h(page_url('leaves.php')) ?>">Clear</a>
+  <a class="btn ghost sm" href="<?= h(page_url('leaves')) ?>">Clear</a>
 </form>
 
 <div class="table-wrap">
@@ -137,11 +137,11 @@ render_header('Leaves', 'leaves.php');
         <td><?= badge($l['status'] ?? 'Pending') ?></td>
         <td class="row-actions">
           <?php if (is_admin() && strtolower((string) ($l['status'] ?? '')) === 'pending'): ?>
-            <form method="post" action="<?= h(page_url('leaves.php')) ?>">
+            <form method="post" action="<?= h(page_url('leaves')) ?>">
               <?= csrf_field() ?><input type="hidden" name="action" value="decision"><input type="hidden" name="id" value="<?= h($l['id']) ?>"><input type="hidden" name="status" value="Approved">
               <button class="btn sm" type="submit">Approve</button>
             </form>
-            <form method="post" action="<?= h(page_url('leaves.php')) ?>">
+            <form method="post" action="<?= h(page_url('leaves')) ?>">
               <?= csrf_field() ?><input type="hidden" name="action" value="decision"><input type="hidden" name="id" value="<?= h($l['id']) ?>"><input type="hidden" name="status" value="Rejected">
               <button class="btn sm danger" type="submit">Reject</button>
             </form>
@@ -149,7 +149,7 @@ render_header('Leaves', 'leaves.php');
             <span style="color:var(--text-muted);font-size:12px"><?= h($l['approved_by_name'] ?: '') ?></span>
           <?php endif; ?>
           <?php if (is_super()): ?>
-            <form method="post" action="<?= h(page_url('leaves.php')) ?>" onsubmit="return confirm('Delete this leave request?')">
+            <form method="post" action="<?= h(page_url('leaves')) ?>" onsubmit="return confirm('Delete this leave request?')">
               <?= csrf_field() ?><input type="hidden" name="action" value="delete"><input type="hidden" name="id" value="<?= h($l['id']) ?>">
               <button class="btn sm ghost" type="submit">✕</button>
             </form>
@@ -165,7 +165,7 @@ render_header('Leaves', 'leaves.php');
 <div class="modal-backdrop" id="leave-modal" <?= get_param('new') === '1' || is_post() ? '' : 'hidden' ?>>
   <div class="modal">
     <header><h3>Apply for Leave</h3><button class="btn ghost sm" type="button" data-close-modal="leave-modal">✕</button></header>
-    <form method="post" action="<?= h(page_url('leaves.php')) ?>">
+    <form method="post" action="<?= h(page_url('leaves')) ?>">
       <?= csrf_field() ?><input type="hidden" name="action" value="apply">
       <div class="body">
         <div class="form-grid">

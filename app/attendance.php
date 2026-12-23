@@ -46,7 +46,7 @@ if (is_post()) {
             ]);
             flash('success', 'Checked out successfully.');
         }
-        redirect('app/attendance.php');
+        redirect('attendance');
     } catch (Throwable $e) {
         $error = $e->getMessage();
     }
@@ -84,10 +84,10 @@ render_header('Attendance', 'attendance.php');
 
 <?php if ($error): ?><div class="alert error"><?= h($error) ?></div><?php endif; ?>
 
-<form class="search-bar" method="get" action="<?= h(page_url('attendance.php')) ?>">
+<form class="search-bar" method="get" action="<?= h(page_url('attendance')) ?>">
   <input type="date" name="date" value="<?= h($dateFilter) ?>">
   <button class="btn blue sm" type="submit">Filter</button>
-  <a class="btn ghost sm" href="<?= h(page_url('attendance.php')) ?>">All</a>
+  <a class="btn ghost sm" href="<?= h(page_url('attendance')) ?>">All</a>
 </form>
 
 <div class="table-wrap">
@@ -121,7 +121,7 @@ render_header('Attendance', 'attendance.php');
 <div class="modal-backdrop" id="att-modal" <?= get_param('checkin') === '1' || is_post() ? '' : 'hidden' ?>>
   <div class="modal">
     <header><h3>Check In / Check Out</h3><button class="btn ghost sm" type="button" data-close-modal="att-modal">✕</button></header>
-    <form method="post" action="<?= h(page_url('attendance.php')) ?>">
+    <form method="post" action="<?= h(page_url('attendance')) ?>">
       <?= csrf_field() ?>
       <div class="body">
         <div class="form-grid">
