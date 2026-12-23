@@ -203,7 +203,7 @@ final class Store
             'notifications' => ['employee_record_id','title','body','is_read','created_at'],
             'registrations' => ['school_id','school_name','student_name','class','district','area','event_name','phone_number','amount'],
             'events' => ['event_name','event_date','event_time','location','host_name','employee_record_id','employee_id','employee_name','feedback','feedback_by','feedback_at'],
-            'our_events' => ['event_name','event_time','who','status','feedback'],
+            'our_events' => ['event_name','event_time','who','status','feedback','created_by'],
             'super_admins' => ['name','email','username','password_hash','status'],
             'admins' => ['name','email','username','password_hash','status'],
             'users' => ['name','email','username','password_hash','role','employee_id','status'],
