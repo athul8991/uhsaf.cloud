@@ -145,6 +145,7 @@ render_header('Dashboard', 'dashboard.php');
       <a class="btn sm ghost" href="<?= h(page_url('leaves')) ?>">☘ Review Leaves</a>
       <a class="btn sm ghost" href="<?= h(page_url('attendance')) ?>">◷ Attendance</a>
       <a class="btn sm ghost" href="<?= h(page_url('visits')) ?>">◈ School Visits</a>
+      <a class="btn sm ghost" href="<?= h(page_url('events')) ?>">★ Events</a>
       <a class="btn sm ghost" href="<?= h(page_url('schools')) ?>">⌂ Schools</a>
       <a class="btn sm ghost" href="<?= h(page_url('registrations')) ?>">✎ Registrations</a>
       <a class="btn sm ghost" href="<?= h(page_url('reports')) ?>">▤ Reports</a>

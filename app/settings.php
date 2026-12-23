@@ -5,7 +5,7 @@ require_once __DIR__ . '/partials/layout.php';
 require_super();
 
 $cfg = cfg();
-$tables = ['super_admins', 'admins', 'users', 'employees', 'tasks', 'leaves', 'attendance', 'visits', 'schools', 'notifications', 'registrations'];
+$tables = ['super_admins', 'admins', 'users', 'employees', 'tasks', 'leaves', 'attendance', 'visits', 'events', 'schools', 'notifications', 'registrations'];
 $counts = [];
 foreach ($tables as $t) {
     try { $counts[$t] = (int) db()->query("SELECT COUNT(*) FROM `$t`")->fetchColumn(); }

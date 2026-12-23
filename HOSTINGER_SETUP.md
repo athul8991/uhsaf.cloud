@@ -62,7 +62,7 @@ Save the file.
 ## 6. Test
 1. Open `https://yourdomain.com/` → should redirect to `/app/login.php`.
 2. Sign in with `superadmin@uhsaf.local` / `Super@12345`.
-3. Check **Settings → Table Status** — all 11 tables should show **Connected** with row counts.
+3. Check **Settings → Table Status** — all 12 tables should show **Connected** with row counts.
 4. Create a task for `UHSAF001` and verify **Notifications** shows `New Task Assigned`.
 5. Sign out, try `employee@uhsaf.local` / `Employee@12345` — employee can only see their own data and is blocked from the Admin tab.
 

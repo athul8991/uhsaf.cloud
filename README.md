@@ -23,7 +23,7 @@ Accounts are stored in **three separate MySQL tables**, not one `users` table wi
 | `admins` | Admin | Employees, Tasks, Leaves, Attendance, Visits, Schools, Registrations, Reports, Notifications |
 | `users` | Employee | Own tasks/leaves/attendance/visits/notifications only; blocked from Admin login |
 
-Total 11 tables: `super_admins`, `admins`, `users`, `employees`, `tasks`, `leaves`, `attendance`, `visits`, `schools`, `notifications`, `registrations`.
+Total 12 tables: `super_admins`, `admins`, `users`, `employees`, `tasks`, `leaves`, `attendance`, `visits`, `events`, `schools`, `notifications`, `registrations`.
 
 ## Config
 `app/config.php`:
