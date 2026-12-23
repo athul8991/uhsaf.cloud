@@ -12,7 +12,7 @@ $resolveEmployee = static function (string $code) use ($employees): ?array {
         if ((string) ($e['employee_id'] ?? '') === $code || (string) ($e['id'] ?? '') === $code) return $e;
     }
     return null;
-    
+
 };
 
 if (is_post()) {
@@ -159,7 +159,7 @@ render_header('Events', 'events');
             <option value="">â€” Select employee â€”</option>
             <?php foreach ($employees as $e): $code = (string) ($e['employee_id'] ?: $e['id']); ?>
               <?php
-                 = ((string) (['employee_id'] ?? '') === )
+                  ((string) (['employee_id'] ?? '') === )
                     || ((string) (['employee_record_id'] ?? '') === (string) (['id'] ?? ''));
               ?>
               <option value="<?= h() ?>" <?=  ? 'selected' : '' ?>>
