@@ -57,7 +57,7 @@ render_header('Our Events', 'our-events');
 <div class="table-wrap">
 <?php if (!$rows): ?><div class="empty"><span class="em-ico">*</span>No events saved yet.</div><?php else: ?>
   <table>
-    <thead><tr><th>Event Name</th><th>Time</th><th>Who</th><th>Feedback</th><th>Status</th><th>Actions</th></tr></thead>
+    <thead><tr><th>Event Name</th><th>Time</th><th>cordinator</th><th>Feedback</th><th>Status</th><th>Actions</th></tr></thead>
     <tbody>
     <?php foreach ($rows as $r): ?>
       <tr>
