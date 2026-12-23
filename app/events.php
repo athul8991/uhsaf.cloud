@@ -96,30 +96,30 @@ if (get_param('feedback')) {
 render_header('Events', 'events');
 ?>
 <div class="page-head">
-  <div><h1>Events</h1><div class="sub">Event schedule Â· Admin &amp; Super Admin</div></div>
+  <div><h1>Events</h1><div class="sub">Event schedule - Admin &amp; Super Admin</div></div>
   <div class="actions">
-    <button class="btn ghost" data-refresh>â†» Refresh</button>
+    <button class="btn ghost" data-refresh>Refresh</button>
     <button class="btn primary" type="button" onclick="openModal('event-modal')">+ Schedule Event</button>
   </div>
 </div>
 <?php if ($error): ?><div class="alert error"><?= h($error) ?></div><?php endif; ?>
 
 <div class="table-wrap">
-<?php if (!$rows): ?><div class="empty"><span class="em-ico">â—·</span>No events scheduled yet.</div><?php else: ?>
+<?php if (!$rows): ?><div class="empty"><span class="em-ico">*</span>No events scheduled yet.</div><?php else: ?>
   <table>
     <thead><tr><th>Event</th><th>Date</th><th>Time</th><th>Location</th><th>Host</th><th>Employee</th><th>Feedback</th><th>Actions</th></tr></thead>
     <tbody>
     <?php foreach ($rows as $r): ?>
       <tr>
-        <td><strong><?= h($r['event_name'] ?: 'â€”') ?></strong></td>
+        <td><strong><?= h($r['event_name'] ?: '') ?></strong></td>
         <td><?= h(fmt_date($r['event_date'] ?? null)) ?></td>
         <td><?= h(fmt_time($r['event_time'] ?? null)) ?></td>
-        <td><?= h($r['location'] ?: 'â€”') ?></td>
-        <td><?= h($r['host_name'] ?: 'â€”') ?></td>
-        <td><?= h($r['_employee_label'] ?: '—') ?></td>
+        <td><?= h($r['location'] ?: '') ?></td>
+        <td><?= h($r['host_name'] ?: '') ?></td>
+        <td><?= h($r['_employee_label'] ?: '-') ?></td>
         <td style="max-width:260px">
           <?php if (!empty($r['feedback'])): ?>
-            <div><?= h(u_strimwidth((string) $r['feedback'], 0, 90, 'â€¦')) ?></div>
+            <div><?= h(u_strimwidth((string) $r['feedback'], 0, 90, '')) ?></div>
             <div style="font-size:11px;color:var(--text-muted)"><?= h($r['feedback_by'] ?: '') ?> <?= h($r['feedback_at'] ? fmt_date($r['feedback_at']) : '') ?></div>
           <?php else: ?>
             <span style="color:var(--text-muted)">No feedback</span>
@@ -144,7 +144,7 @@ render_header('Events', 'events');
 
 <div class="modal-backdrop" id="event-modal" <?= $editing && !$feedbackFor ? '' : 'hidden' ?>>
   <div class="modal">
-    <header><h3><?= $editing ? 'Edit Event' : 'Schedule Event' ?></h3><button class="btn ghost sm" type="button" data-close-modal="event-modal">âœ•</button></header>
+    <header><h3><?= $editing ? 'Edit Event' : 'Schedule Event' ?></h3><button class="btn ghost sm" type="button" data-close-modal="event-modal"></button></header>
     <form method="post" action="<?= h(page_url('events')) ?>">
       <?= csrf_field() ?><input type="hidden" name="action" value="save">
       <?php if ($editing): ?><input type="hidden" name="id" value="<?= h($editing['id']) ?>"><?php endif; ?>
@@ -179,14 +179,14 @@ render_header('Events', 'events');
 
 <div class="modal-backdrop" id="feedback-modal" <?= $feedbackFor ? '' : 'hidden' ?>>
   <div class="modal">
-    <header><h3>Event Feedback</h3><button class="btn ghost sm" type="button" data-close-modal="feedback-modal">âœ•</button></header>
+    <header><h3>Event Feedback</h3><button class="btn ghost sm" type="button" data-close-modal="feedback-modal"></button></header>
     <form method="post" action="<?= h(page_url('events')) ?>">
       <?= csrf_field() ?><input type="hidden" name="action" value="feedback">
       <input type="hidden" name="id" value="<?= h($feedbackFor['id'] ?? '') ?>">
       <div class="body"><div class="form-grid">
         <div class="field full" style="color:var(--text-muted);font-size:13px">
           <strong style="color:var(--strong)"><?= h($feedbackFor['event_name'] ?? '') ?></strong>
-          <?= $feedbackFor ? ' Â· ' . h(fmt_date($feedbackFor['event_date'] ?? null)) . ' ' . h(fmt_time($feedbackFor['event_time'] ?? null)) : '' ?>
+          <?= $feedbackFor ? ' - ' . h(fmt_date($feedbackFor['event_date'] ?? null)) . ' ' . h(fmt_time($feedbackFor['event_time'] ?? null)) : '' ?>
         </div>
         <label class="field full">Feedback
           <textarea name="feedback" rows="5" placeholder="Add feedback from admin..."><?= h($feedbackFor['feedback'] ?? '') ?></textarea>
