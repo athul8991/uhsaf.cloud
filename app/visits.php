@@ -110,19 +110,6 @@ render_header('School Visits', 'visits');
       <?= csrf_field() ?>
       <div class="body"><div class="form-grid">
         <label class="field">Date <input name="visit_date" type="date" value="<?= h(date('Y-m-d')) ?>" required></label>
-        <label class="field">School (pick to autofill)
-          <select id="visit-school" onchange="applyVisitSchool()">
-            <option value="">- Select school -</option>
-            <?php foreach ($schools as $s): ?>
-              <option value="<?= h($s['school_name'] ?? '') ?>"
-                data-code="<?= h($s['school_code'] ?? '') ?>"
-                data-city="<?= h($s['city'] ?? '') ?>"
-                data-area="<?= h($s['area'] ?? '') ?>">
-                <?= h(($s['school_name'] ?? '') . ' (' . ($s['school_code'] ?? $s['id']) . ')') ?>
-              </option>
-            <?php endforeach; ?>
-          </select>
-        </label>
         <label class="field">School name <input name="school_name" id="visit-school-name" placeholder="School name" required></label>
         <label class="field">School code <input name="school_code" id="visit-code" placeholder="SCH-001"></label>
         <label class="field">City <input name="city" id="visit-city"></label>
@@ -153,26 +140,5 @@ render_header('School Visits', 'visits');
     </form>
   </div>
 </div>
-<script>
-function syncVisitSchoolName(v){ /* keep select/manual in sync lightly */ }
-function applyVisitSchool(){
-  var sel = document.getElementById('visit-school'); if(!sel) return;
-  var o = sel.options[sel.selectedIndex];
-  var set = function(id,val){ var el=document.getElementById(id); if(el && !el.value) el.value = val||''; };
-  document.getElementById('visit-school-name').value = o.value || '';
-  document.getElementById('visit-code').value = o.dataset.code || '';
-  document.getElementById('visit-city').value = o.dataset.city || '';
-  document.getElementById('visit-area').value = o.dataset.area || '';
-}
-// ensure manual name wins into posted school_name by copying on submit
-document.addEventListener('DOMContentLoaded', function(){
-  var form = document.querySelector('#visit-modal form');
-  if(!form) return;
-  form.addEventListener('submit', function(){
-    var manual = document.getElementById('visit-school-name');
-    var sel = document.getElementById('visit-school');
-    if(manual && manual.value && sel){ sel.value = manual.value; }
-  });
-});
-</script>
+
 <?php render_footer(); ?>

@@ -25,7 +25,6 @@ if (is_post()) {
         if ($name === '') throw new RuntimeException('Event name is required.');
         $data = [
             'event_name' => $name,
-            'feedback'   => trim((string) post('feedback', '')),
             'status'     => in_array((string) post('status', 'Active'), ['Active','Inactive'], true) ? post('status', 'Active') : 'Active',
         ];
         $id = (string) post('id', '');
@@ -61,12 +60,11 @@ render_header('Our Events', 'our-events');
 <div class="table-wrap">
 <?php if (!$rows): ?><div class="empty"><span class="em-ico">*</span>No event items saved yet.</div><?php else: ?>
   <table>
-    <thead><tr><th>Event Name</th><th>Feedback</th><th>Created Date</th><th>Created By</th><th>Status</th><th>Actions</th></tr></thead>
+    <thead><tr><th>Event Name</th><th>Created Date</th><th>Created By</th><th>Status</th><th>Actions</th></tr></thead>
     <tbody>
     <?php foreach ($rows as $r): ?>
       <tr>
         <td><strong><?= h($r['event_name'] ?: '-') ?></strong></td>
-        <td style="max-width:320px"><?= h(trim((string) ($r['feedback'] ?? '')) !== '' ? u_strimwidth((string) $r['feedback'], 0, 120, '...') : '-') ?></td>
         <td><?= h(fmt_date($r['created_at'] ?? null)) ?></td>
         <td><?= h($r['created_by'] ?? $r['who'] ?? '-') ?></td>
         <td><?= badge($r['status'] ?? 'Active') ?></td>
@@ -101,7 +99,6 @@ render_header('Our Events', 'our-events');
       <?php if ($editing): ?><input type="hidden" name="id" value="<?= h($editing['id']) ?>"><?php endif; ?>
       <div class="body"><div class="form-grid">
         <label class="field full">Event name <input name="event_name" required value="<?= h($editing['event_name'] ?? '') ?>" placeholder="e.g. Drawing"></label>
-        <label class="field full">Feedback <textarea name="feedback" rows="4" placeholder="Event feedback..."><?= h($editing['feedback'] ?? '') ?></textarea></label>
         <label class="field">Status
           <select name="status">
             <?php foreach (['Active','Inactive'] as $s): ?>

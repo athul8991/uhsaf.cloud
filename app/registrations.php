@@ -17,7 +17,7 @@ foreach ($visitedSchools as $v) {
     $schoolOptions[] = [
         'name' => $name,
         'code' => $code,
-        'label' => $name . ($code !== '' ? ' (' . $code . ')' : ''),
+        'label' => $name,
     ];
 }
 usort($schoolOptions, fn($a, $b) => strcmp($a['label'], $b['label']));
@@ -118,7 +118,7 @@ render_header('Student Registrations', 'registrations');
         <label class="field">Student name <input name="student_name" required></label>
         <label class="field">District <input name="district"></label>
         <label class="field">Area <input name="area"></label>
-        <label class="field">Event name (from Our Events)
+        <label class="field">Event name 
           <select name="event_name">
             <option value="">- Select event -</option>
             <?php foreach ($ourEvents as $ev): ?>
@@ -128,11 +128,11 @@ render_header('Student Registrations', 'registrations');
         </label>
         <label class="field">Phone number <input name="phone_number"></label>
         <label class="field">Amount <input name="amount" type="number" step="0.01"></label>
-        <label class="field full">School (from visited schools)
+        <label class="field full">School
           <select name="school_name">
             <option value="">- Select visited school -</option>
             <?php foreach ($schoolOptions as $s): ?>
-              <option value="<?= h($s['name'] . '||' . $s['code']) ?>"><?= h($s['label']) ?></option>
+              <option value="<?= h($s['name'] . '||' . $s['code']) ?>"><?= h($s['name']) ?></option>
             <?php endforeach; ?>
           </select>
         </label>

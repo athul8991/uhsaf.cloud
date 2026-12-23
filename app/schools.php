@@ -6,56 +6,9 @@ require_admin();
 
 $error = '';
 $employees = safe_list('employees');
+$visits = safe_list('visits');
+$schoolRows = safe_list('schools');
 
-$resolveEmployee = static function (string $code) use ($employees): ?array {
-    foreach ($employees as $e) {
-        if ((string) ($e['employee_id'] ?? '') === $code || (string) ($e['id'] ?? '') === $code) return $e;
-    }
-    return null;
-};
-
-if (is_post()) {
-    verify_csrf();
-    try {
-        $action = (string) post('action', 'save');
-        if ($action === 'delete' && is_super()) {
-            noco()->destroy('schools', post('id'));
-            flash('success', 'School deleted.');
-            redirect('schools');
-        }
-        if ($action === 'save' && is_super()) {
-            $empCode = trim((string) post('employee_id', ''));
-            $employee = $empCode !== '' ? $resolveEmployee($empCode) : null;
-            $data = [
-                'school_name'             => trim((string) post('school_name', '')),
-                'school_code'             => trim((string) post('school_code', '')),
-                'city'                    => trim((string) post('city', '')),
-                'area'                    => trim((string) post('area', '')),
-                'status'                  => trim((string) post('status', 'Active')) ?: 'Active',
-                'coordinator_name'        => trim((string) post('coordinator_name', '')),
-                'coordinator_number'      => trim((string) post('coordinator_number', '')),
-                'coordinator_designation' => trim((string) post('coordinator_designation', '')),
-                'total_strength'          => post('total_strength', '') !== '' ? (int) post('total_strength') : null,
-                'favourite_date_1'        => trim((string) post('favourite_date_1', '')) ?: null,
-                'favourite_date_2'        => trim((string) post('favourite_date_2', '')) ?: null,
-                'favourite_date_3'        => trim((string) post('favourite_date_3', '')) ?: null,
-                'employee_record_id'      => $employee ? (string) ($employee['id'] ?? '') : null,
-                'employee_id'             => $empCode,
-                'employee_name'           => $employee ? (string) ($employee['full_name'] ?? '') : '',
-            ];
-            if ($data['school_name'] === '') throw new RuntimeException('School name is required.');
-            $id = (string) post('id', '');
-            if ($id !== '') { noco()->update('schools', $id, $data); flash('success', 'School updated.'); }
-            else { noco()->create('schools', $data); flash('success', 'School added.'); }
-            redirect('schools');
-        }
-        if ($action === 'save' && !is_super()) {
-            throw new RuntimeException('Only Super Admin can add or edit schools.');
-        }
-    } catch (Throwable $e) { $error = $e->getMessage(); }
-}
-
-$rows = safe_list('schools');
 $empById = [];
 $empByCode = [];
 foreach ($employees as $e) {
@@ -63,18 +16,115 @@ foreach ($employees as $e) {
     $code = strtolower((string) ($e['employee_id'] ?? ''));
     if ($code !== '') $empByCode[$code] = $e;
 }
-foreach ($rows as &$s) {
-    $emp = $empById[(string) ($s['employee_record_id'] ?? '')] ?? $empByCode[strtolower((string) ($s['employee_id'] ?? ''))] ?? null;
-    if ($emp) {
-        $s['_employee_label'] = ($emp['full_name'] ?? 'Unnamed') . ' (' . ($emp['employee_id'] ?: $emp['id']) . ')';
-    } else {
-        $name = trim((string) ($s['employee_name'] ?? ''));
-        $code = trim((string) ($s['employee_id'] ?? ''));
-        $s['_employee_label'] = trim($name . ($code !== '' ? ' (' . $code . ')' : ''));
+$empLabel = static function (array $r) use ($empById, $empByCode): string {
+    $emp = $empById[(string) ($r['employee_record_id'] ?? '')] ?? $empByCode[strtolower((string) ($r['employee_id'] ?? ''))] ?? null;
+    if ($emp) return ($emp['full_name'] ?? 'Unnamed') . ' (' . ($emp['employee_id'] ?: $emp['id']) . ')';
+    $name = trim((string) ($r['employee_name'] ?? ''));
+    $code = trim((string) ($r['employee_id'] ?? ''));
+    return trim($name . ($code !== '' ? ' (' . $code . ')' : ''));
+};
+
+if (is_post() && is_super()) {
+    verify_csrf();
+    try {
+        $action = (string) post('action', 'save');
+        if ($action === 'delete') {
+            noco()->destroy('schools', post('id'));
+            flash('success', 'School record deleted.');
+            redirect('schools');
+        }
+        $schoolName = trim((string) post('school_name', ''));
+        if ($schoolName === '') throw new RuntimeException('School name is required.');
+        $schoolCode = trim((string) post('school_code', ''));
+        $empCode = trim((string) post('employee_id', ''));
+        $employee = $empCode !== '' ? (($empById[$empCode] ?? null) ?: ($empByCode[strtolower($empCode)] ?? null)) : null;
+        // also resolve by employee_id field
+        if (!$employee && $empCode !== '') {
+            foreach ($employees as $e) { if ((string)($e['employee_id'] ?? '') === $empCode || (string)($e['id'] ?? '') === $empCode) { $employee = $e; break; } }
+        }
+        $data = [
+            'school_name'        => $schoolName,
+            'school_code'        => $schoolCode,
+            'city'               => trim((string) post('city', '')),
+            'area'               => trim((string) post('area', '')),
+            'status'             => trim((string) post('status', 'Active')) ?: 'Active',
+            'coordinator_name'   => trim((string) post('coordinator_name', '')),
+            'coordinator_number' => trim((string) post('coordinator_number', '')),
+            'coordinator_designation' => trim((string) post('coordinator_designation', '')),
+            'favourite_date_1'   => trim((string) post('favourite_date_1', '')) ?: null,
+            'favourite_date_2'   => trim((string) post('favourite_date_2', '')) ?: null,
+            'favourite_date_3'   => trim((string) post('favourite_date_3', '')) ?: null,
+            'employee_record_id' => $employee ? (string) ($employee['id'] ?? '') : null,
+            'employee_id'        => $employee ? (string) ($employee['employee_id'] ?: $employee['id']) : $empCode,
+            'employee_name'      => $employee ? (string) ($employee['full_name'] ?? '') : '',
+        ];
+        $id = (string) post('id', '');
+        if ($id !== '') {
+            noco()->update('schools', $id, $data);
+            flash('success', 'School updated.');
+        } else {
+            // upsert by school_code or name
+            $existingId = '';
+            foreach ($schoolRows as $sr) {
+                $sameCode = $schoolCode !== '' && strtolower((string)($sr['school_code'] ?? '')) === strtolower($schoolCode);
+                $sameName = strtolower((string)($sr['school_name'] ?? '')) === strtolower($schoolName);
+                if ($sameCode || ($schoolCode === '' && $sameName)) { $existingId = (string) ($sr['id'] ?? ''); break; }
+            }
+            if ($existingId !== '') { noco()->update('schools', $existingId, $data); flash('success', 'School updated.'); }
+            else { noco()->create('schools', $data); flash('success', 'School saved.'); }
+        }
+        redirect('schools');
+    } catch (Throwable $e) { $error = $e->getMessage(); }
+} elseif (is_post()) {
+    $error = 'Only Super Admin can edit schools.';
+}
+
+// index school master records by code/name
+$schoolByCode = [];
+$schoolByName = [];
+foreach ($schoolRows as $sr) {
+    $c = strtolower(trim((string) ($sr['school_code'] ?? '')));
+    $n = strtolower(trim((string) ($sr['school_name'] ?? '')));
+    if ($c !== '') $schoolByCode[$c] = $sr;
+    if ($n !== '') $schoolByName[$n] = $sr;
+}
+
+// Build list from visited data (distinct schools)
+$byKey = [];
+foreach ($visits as $v) {
+    $name = trim((string) ($v['school_name'] ?? ''));
+    $code = trim((string) ($v['school_code'] ?? ''));
+    if ($name === '' && $code === '') continue;
+    $key = strtolower($code !== '' ? 'code:' . $code : 'name:' . $name);
+    if (!isset($byKey[$key])) {
+        $master = ($code !== '' ? ($schoolByCode[strtolower($code)] ?? null) : null) ?? $schoolByName[strtolower($name)] ?? [];
+        $byKey[$key] = [
+            'id' => (string) ($master['id'] ?? ''),
+            'school_code' => $code ?: (string) ($master['school_code'] ?? ''),
+            'school_name' => $name ?: (string) ($master['school_name'] ?? ''),
+            'city' => (string) ($v['city'] ?? ($master['city'] ?? '')),
+            'area' => (string) ($v['area'] ?? ($master['area'] ?? '')),
+            'status' => (string) ($master['status'] ?? 'Active'),
+            'coordinator_name' => (string) ($master['coordinator_name'] ?? ($v['coordinator_name'] ?? '')),
+            'coordinator_number' => (string) ($master['coordinator_number'] ?? ($v['coordinator_number'] ?? '')),
+            'coordinator_designation' => (string) ($master['coordinator_designation'] ?? ''),
+            'employee_record_id' => (string) ($master['employee_record_id'] ?? ($v['employee_record_id'] ?? '')),
+            'employee_id' => (string) ($master['employee_id'] ?? ($v['employee_id'] ?? '')),
+            'employee_name' => (string) ($master['employee_name'] ?? ($v['employee_name'] ?? '')),
+            'favourite_date_1' => (string) ($master['favourite_date_1'] ?? ''),
+            'favourite_date_2' => (string) ($master['favourite_date_2'] ?? ''),
+            'favourite_date_3' => (string) ($master['favourite_date_3'] ?? ''),
+            'total_strength' => (string) ($master['total_strength'] ?? ($v['total_strength'] ?? '')),
+        ];
     }
-    $s['_fav_dates'] = implode(', ', array_filter([(string) ($s['favourite_date_1'] ?? ''), (string) ($s['favourite_date_2'] ?? ''), (string) ($s['favourite_date_3'] ?? '')]));
+}
+$rows = array_values($byKey);
+foreach ($rows as &$s) {
+    $s['_employee_label'] = $empLabel($s);
+    $s['_fav_dates'] = implode(', ', array_filter([(string)($s['favourite_date_1'] ?? ''), (string)($s['favourite_date_2'] ?? ''), (string)($s['favourite_date_3'] ?? '')]));
 }
 unset($s);
+usort($rows, fn($a,$b) => strcmp(strtolower($a['school_name']), strtolower($b['school_name'])));
 
 $q = strtolower(trim((string) get_param('q', '')));
 if ($q !== '') {
@@ -87,15 +137,20 @@ if ($q !== '') {
     ));
 }
 $editing = null;
-if (is_super() && get_param('edit')) foreach ($rows as $r) if ((string) $r['id'] === (string) get_param('edit')) { $editing = $r; break; }
+$editKey = (string) get_param('edit', '');
+if (is_super() && $editKey !== '') {
+    foreach ($rows as $r) {
+        $key = strtolower((string)($r['school_code'] ?? '') !== '' ? 'code:' . (string)$r['school_code'] : 'name:' . (string)$r['school_name']);
+        if ($key === strtolower($editKey) || (string)($r['id'] ?? '') === $editKey) { $editing = $r; break; }
+    }
+}
 
 render_header('Schools', 'schools');
 ?>
 <div class="page-head">
-  <div><h1>Schools</h1><div class="sub"><?= count($rows) ?> schools</div></div>
+  <div><h1>Schools</h1><div class="sub"><?= count($rows) ?> visited schools</div></div>
   <div class="actions">
     <button class="btn ghost" data-refresh>Refresh</button>
-    <?php if (is_super()): ?><button class="btn primary" type="button" onclick="openModal('school-modal')">+ Add School</button><?php endif; ?>
   </div>
 </div>
 <?php if ($error): ?><div class="alert error"><?= h($error) ?></div><?php endif; ?>
@@ -107,11 +162,11 @@ render_header('Schools', 'schools');
 </form>
 
 <div class="table-wrap">
-<?php if (!$rows): ?><div class="empty"><span class="em-ico">*</span>No schools found.</div><?php else: ?>
+<?php if (!$rows): ?><div class="empty"><span class="em-ico">*</span>No visited schools found yet.</div><?php else: ?>
   <table>
     <thead><tr><th>School Code</th><th>School Name</th><th>Area</th><th>Status</th><th>Coordinator</th><th>Coordinator Phone</th><th>Employee</th><th>Favourable Date</th><th>Actions</th></tr></thead>
     <tbody>
-    <?php foreach ($rows as $s): ?>
+    <?php foreach ($rows as $s): $rowKey = strtolower((string)($s['school_code'] ?? '') !== '' ? 'code:' . (string)$s['school_code'] : 'name:' . (string)$s['school_name']); ?>
       <tr>
         <td><?= h($s['school_code'] ?: '-') ?></td>
         <td><strong><?= h($s['school_name'] ?: '-') ?></strong></td>
@@ -139,11 +194,7 @@ render_header('Schools', 'schools');
             data-fav3="<?= h($s['favourite_date_3'] ?? '') ?>"
           >View</button>
           <?php if (is_super()): ?>
-            <a class="btn sm ghost" href="<?= h(page_url('schools', ['edit' => $s['id']])) ?>">Edit</a>
-            <form method="post" action="<?= h(page_url('schools')) ?>" onsubmit="return confirm('Delete this school?')">
-              <?= csrf_field() ?><input type="hidden" name="action" value="delete"><input type="hidden" name="id" value="<?= h($s['id']) ?>">
-              <button class="btn sm danger" type="submit">Delete</button>
-            </form>
+            <a class="btn sm ghost" href="<?= h(page_url('schools', ['edit' => $rowKey])) ?>">Edit</a>
           <?php endif; ?>
         </td>
       </tr>
@@ -176,12 +227,12 @@ render_header('Schools', 'schools');
 </div>
 
 <?php if (is_super()): ?>
-<div class="modal-backdrop" id="school-modal" <?= $editing || get_param('new') === '1' || is_post() ? '' : 'hidden' ?>>
+<div class="modal-backdrop" id="school-modal" <?= $editing ? '' : 'hidden' ?>>
   <div class="modal">
-    <header><h3><?= $editing ? 'Edit School' : 'Add School' ?></h3><button class="btn ghost sm" type="button" data-close-modal="school-modal">X</button></header>
+    <header><h3>Edit School</h3><button class="btn ghost sm" type="button" data-close-modal="school-modal">X</button></header>
     <form method="post" action="<?= h(page_url('schools')) ?>">
       <?= csrf_field() ?><input type="hidden" name="action" value="save">
-      <?php if ($editing): ?><input type="hidden" name="id" value="<?= h($editing['id']) ?>"><?php endif; ?>
+      <?php if ($editing && !empty($editing['id'])): ?><input type="hidden" name="id" value="<?= h($editing['id']) ?>"><?php endif; ?>
       <div class="body"><div class="form-grid">
         <label class="field">School name <input name="school_name" required value="<?= h($editing['school_name'] ?? '') ?>"></label>
         <label class="field">School code <input name="school_code" value="<?= h($editing['school_code'] ?? '') ?>"></label>
@@ -194,7 +245,6 @@ render_header('Schools', 'schools');
             <?php endforeach; ?>
           </select>
         </label>
-        <label class="field">Total strength <input name="total_strength" type="number" min="0" value="<?= h($editing['total_strength'] ?? '') ?>"></label>
         <label class="field">Coordinator name <input name="coordinator_name" value="<?= h($editing['coordinator_name'] ?? '') ?>"></label>
         <label class="field">Coordinator number <input name="coordinator_number" value="<?= h($editing['coordinator_number'] ?? '') ?>"></label>
         <label class="field">Coordinator designation <input name="coordinator_designation" value="<?= h($editing['coordinator_designation'] ?? '') ?>"></label>
@@ -208,7 +258,7 @@ render_header('Schools', 'schools');
         </label>
         <label class="field">Favourable date 1 <input name="favourite_date_1" value="<?= h($editing['favourite_date_1'] ?? '') ?>"></label>
         <label class="field">Favourable date 2 <input name="favourite_date_2" value="<?= h($editing['favourite_date_2'] ?? '') ?>"></label>
-        <label class="field full">Favourable date 3 <input name="favourite_date_3" value="<?= h($editing['favourite_date_3'] ?? '') ?>"></label>
+        <label class="field">Favourable date 3 <input name="favourite_date_3" value="<?= h($editing['favourite_date_3'] ?? '') ?>"></label>
       </div></div>
       <footer>
         <button class="btn ghost" type="button" data-close-modal="school-modal">Cancel</button>
@@ -225,16 +275,9 @@ document.addEventListener('click', function(e){
   if (!btn) return;
   var get = function(k){ return btn.getAttribute('data-' + k) || '-'; };
   var set = function(id, v){ var el = document.getElementById(id); if (el) el.textContent = v && v !== '' ? v : '-'; };
-  set('sv-code', get('code'));
-  set('sv-name', get('name'));
-  set('sv-city', get('city'));
-  set('sv-area', get('area'));
-  set('sv-status', get('status'));
-  set('sv-strength', get('strength'));
-  set('sv-coordinator', get('coordinator'));
-  set('sv-phone', get('phone'));
-  set('sv-designation', get('designation'));
-  set('sv-employee', get('employee'));
+  set('sv-code', get('code')); set('sv-name', get('name')); set('sv-city', get('city')); set('sv-area', get('area'));
+  set('sv-status', get('status')); set('sv-strength', get('strength')); set('sv-coordinator', get('coordinator'));
+  set('sv-phone', get('phone')); set('sv-designation', get('designation')); set('sv-employee', get('employee'));
   var fav = [get('fav1'), get('fav2'), get('fav3')].filter(function(v){ return v && v !== '-'; }).join(', ');
   set('sv-fav', fav || '-');
   var modal = document.getElementById('school-view-modal');
