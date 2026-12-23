@@ -24,8 +24,61 @@ if (is_post()) {
         ];
         if ($data['full_name'] === '') throw new RuntimeException('Full name is required.');
         $id = (string) post('id', '');
-        if ($id !== '') { noco()->update('employees', $id, $data); flash('success', 'Employee updated.'); }
-        else { noco()->create('employees', $data); flash('success', 'Employee added.'); }
+        $password = (string) post('password', '');
+        $username = trim((string) post('username', ''));
+
+        if ($id !== '') {
+            noco()->update('employees', $id, $data);
+            // Optionally set/reset employee portal login password
+            if ($password !== '') {
+                if (strlen($password) < 6) throw new RuntimeException('Password must be at least 6 characters.');
+                $accountEmail = $data['email'];
+                $accountName = $data['full_name'];
+                $existing = null;
+                foreach (store()->list('users') as $u) {
+                    if ((string) ($u['employee_id'] ?? '') === (string) $id) { $existing = $u; break; }
+                }
+                if ($existing) {
+                    store()->update('users', $existing['id'], ['password_hash' => password_hash($password, PASSWORD_DEFAULT), 'name' => $accountName, 'email' => $accountEmail ?: $existing['email'], 'username' => $username ?: ($existing['username'] ?? null)]);
+                } else {
+                    if ($accountEmail === '' && $username === '') throw new RuntimeException('Email or username is required to create employee login.');
+                    $login = $accountEmail !== '' ? $accountEmail : $username;
+                    if (store()->findUserByAccount($login)) throw new RuntimeException('An account with that email/username already exists.');
+                    store()->create('users', [
+                        'name' => $accountName,
+                        'email' => $accountEmail ?: ($username . '@uhsaf.local'),
+                        'username' => $username ?: null,
+                        'password_hash' => password_hash($password, PASSWORD_DEFAULT),
+                        'role' => 'employee',
+                        'employee_id' => (int) $id,
+                        'status' => 'Active',
+                    ]);
+                }
+            }
+            flash('success', 'Employee updated.');
+        } else {
+            $created = noco()->create('employees', $data);
+            $newId = (string) ($created['id'] ?? '');
+            if ($password !== '') {
+                if (strlen($password) < 6) throw new RuntimeException('Password must be at least 6 characters.');
+                $accountEmail = $data['email'];
+                if ($accountEmail === '' && $username === '') throw new RuntimeException('Email or username is required to create employee login.');
+                $login = $accountEmail !== '' ? $accountEmail : $username;
+                if (store()->findUserByAccount($login)) throw new RuntimeException('An account with that email/username already exists.');
+                store()->create('users', [
+                    'name' => $data['full_name'],
+                    'email' => $accountEmail ?: ($username . '@uhsaf.local'),
+                    'username' => $username ?: null,
+                    'password_hash' => password_hash($password, PASSWORD_DEFAULT),
+                    'role' => 'employee',
+                    'employee_id' => $newId !== '' ? (int) $newId : null,
+                    'status' => 'Active',
+                ]);
+                flash('success', 'Employee added with login account.');
+            } else {
+                flash('success', 'Employee added.');
+            }
+        }
         redirect('employees');
     } catch (Throwable $e) { $error = $e->getMessage(); }
 }
@@ -36,46 +89,48 @@ if ($q !== '') {
     $rows = array_values(array_filter($rows, fn($e) =>
         str_contains(strtolower((string) ($e['full_name'] ?? '')), $q) ||
         str_contains(strtolower((string) ($e['employee_id'] ?? '')), $q) ||
-        str_contains(strtolower((string) ($e['email'] ?? '')), $q) ||
-        str_contains(strtolower((string) ($e['department_name'] ?? '')), $q)
+        str_contains(strtolower((string) ($e['email'] ?? '')), $q)
     ));
 }
 $editing = null;
+$editingUser = null;
 if (get_param('edit')) {
-    foreach ($rows as $r) if ((string) $r['id'] === (string) get_param('edit')) { $editing = $r; break; }
-    if (!$editing) foreach (safe_list('employees') as $r) if ((string) $r['id'] === (string) get_param('edit')) { $editing = $r; break; }
+    foreach (safe_list('employees') as $r) if ((string) $r['id'] === (string) get_param('edit')) { $editing = $r; break; }
+    if ($editing) {
+        foreach (store()->list('users') as $u) {
+            if ((string) ($u['employee_id'] ?? '') === (string) $editing['id']) { $editingUser = $u; break; }
+        }
+    }
 }
 
-render_header('Employees', 'employees.php');
+render_header('Employees', 'employees');
 ?>
 <div class="page-head">
   <div><h1>Employees</h1><div class="sub"><?= count($rows) ?> employee records</div></div>
   <div class="actions">
-    <button class="btn ghost" data-refresh>↻ Refresh</button>
+    <button class="btn ghost" data-refresh>Refresh</button>
     <button class="btn primary" type="button" onclick="openModal('emp-modal')">+ Add Employee</button>
   </div>
 </div>
 <?php if ($error): ?><div class="alert error"><?= h($error) ?></div><?php endif; ?>
 
 <form class="search-bar" method="get" action="<?= h(page_url('employees')) ?>">
-  <input type="search" name="q" placeholder="Search name, code, email, department…" value="<?= h(get_param('q', '')) ?>">
+  <input type="search" name="q" placeholder="Search name, code, email..." value="<?= h(get_param('q', '')) ?>">
   <button class="btn blue sm" type="submit">Search</button>
   <a class="btn ghost sm" href="<?= h(page_url('employees')) ?>">Clear</a>
 </form>
 
 <div class="table-wrap">
-<?php if (!$rows): ?><div class="empty"><span class="em-ico">♣</span>No employees found.</div><?php else: ?>
+<?php if (!$rows): ?><div class="empty"><span class="em-ico">*</span>No employees found.</div><?php else: ?>
   <table>
-    <thead><tr><th>Code</th><th>Name</th><th>Department</th><th>Designation</th><th>Email</th><th>Phone</th><th>Joining</th><th>Status</th><th>Actions</th></tr></thead>
+    <thead><tr><th>Code</th><th>Name</th><th>Email</th><th>Phone</th><th>Joining</th><th>Status</th><th>Actions</th></tr></thead>
     <tbody>
     <?php foreach ($rows as $e): ?>
       <tr>
-        <td><strong><?= h($e['employee_id'] ?: '—') ?></strong></td>
-        <td><?= h($e['full_name'] ?: '—') ?></td>
-        <td><?= h($e['department_name'] ?: '—') ?></td>
-        <td><?= h($e['designation_name'] ?: '—') ?></td>
-        <td><?= h($e['email'] ?: '—') ?></td>
-        <td><?= h($e['phone'] ?: '—') ?></td>
+        <td><strong><?= h($e['employee_id'] ?: '-') ?></strong></td>
+        <td><?= h($e['full_name'] ?: '-') ?></td>
+        <td><?= h($e['email'] ?: '-') ?></td>
+        <td><?= h($e['phone'] ?: '-') ?></td>
         <td><?= h(fmt_date($e['joining_date'] ?? null)) ?></td>
         <td><?= badge($e['status'] ?? 'Active') ?></td>
         <td class="row-actions">
@@ -96,7 +151,7 @@ render_header('Employees', 'employees.php');
 
 <div class="modal-backdrop" id="emp-modal" <?= $editing || get_param('new') === '1' || is_post() ? '' : 'hidden' ?>>
   <div class="modal">
-    <header><h3><?= $editing ? 'Edit Employee' : 'Add Employee' ?></h3><button class="btn ghost sm" type="button" data-close-modal="emp-modal">✕</button></header>
+    <header><h3><?= $editing ? 'Edit Employee' : 'Add Employee' ?></h3><button class="btn ghost sm" type="button" data-close-modal="emp-modal">X</button></header>
     <form method="post" action="<?= h(page_url('employees')) ?>">
       <?= csrf_field() ?><input type="hidden" name="action" value="save">
       <?php if ($editing): ?><input type="hidden" name="id" value="<?= h($editing['id']) ?>"><?php endif; ?>
@@ -111,6 +166,9 @@ render_header('Employees', 'employees.php');
             <option <?= (($editing['status'] ?? 'Active') === $s) ? 'selected' : '' ?>><?= $s ?></option>
           <?php endforeach; ?>
         </select></label>
+        <div class="field full" style="margin-top:4px;color:var(--text-muted);font-size:12px">Employee login (optional). Set a password to create/update portal login for this employee.</div>
+        <label class="field">Login username <input name="username" value="<?= h($editingUser['username'] ?? '') ?>" placeholder="optional"></label>
+        <label class="field">Portal password <input name="password" type="password" minlength="6" placeholder="<?= $editingUser ? 'Leave blank to keep current' : 'Set employee password' ?>"></label>
       </div></div>
       <footer>
         <button class="btn ghost" type="button" data-close-modal="emp-modal">Cancel</button>

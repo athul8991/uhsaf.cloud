@@ -11,6 +11,16 @@ if (is_post()) {
     verify_csrf();
     $action = (string) post('action', 'checkin');
     try {
+        if ($action === 'set_status' && is_admin()) {
+            $id = (string) post('id', '');
+            $status = (string) post('status', '');
+            $allowed = ['Active', 'Inactive', 'Leave', 'Checked In', 'Checked Out'];
+            if ($id === '' || !in_array($status, $allowed, true)) throw new RuntimeException('Invalid status update.');
+            store()->update('attendance', $id, ['status' => $status]);
+            flash('success', 'Attendance status updated.');
+            redirect('attendance');
+        }
+
         $recId = my_employee_record_id();
         if (is_admin() && post('employee_id')) {
             foreach ($employees as $e) {
@@ -33,7 +43,7 @@ if (is_post()) {
                 'date'               => $today,
                 'check_in_at'        => date('H:i:s'),
                 'address'            => trim((string) post('address', '')),
-                'status'             => 'checked_in',
+                'status'             => 'Checked In',
                 'employee_record_id' => (string) $recId,
             ]);
             flash('success', 'Checked in successfully.');
@@ -42,7 +52,7 @@ if (is_post()) {
             noco()->update('attendance', $existing['id'], [
                 'check_out_at'      => date('H:i:s'),
                 'check_out_address' => trim((string) post('address', '')),
-                'status'            => 'checked_out',
+                'status'            => 'Checked Out',
             ]);
             flash('success', 'Checked out successfully.');
         }
@@ -52,65 +62,216 @@ if (is_post()) {
     }
 }
 
+$today = date('Y-m-d');
 $rows = safe_list('attendance');
-if (is_employee()) {
+$leaves = safe_list('leaves');
+
+// build employee lookup
+$empById = [];
+$empByCode = [];
+foreach ($employees as $e) {
+    $empById[(string) ($e['id'] ?? '')] = $e;
+    $code = strtolower((string) ($e['employee_id'] ?? ''));
+    if ($code !== '') $empByCode[$code] = $e;
+}
+
+$leaveToday = []; // recordId/code => leave row
+foreach ($leaves as $l) {
+    $status = strtolower((string) ($l['status'] ?? ''));
+    if (!in_array($status, ['approved', 'pending'], true)) continue;
+    $from = substr((string) ($l['from_date'] ?? ''), 0, 10);
+    $to = substr((string) ($l['to_date'] ?? $l['from_date'] ?? ''), 0, 10);
+    if ($from === '' ) continue;
+    if ($to === '') $to = $from;
+    if ($today >= $from && $today <= $to) {
+        $rid = (string) ($l['employee_record_id'] ?? '');
+        $code = strtolower((string) ($l['employee_id'] ?? ''));
+        if ($rid !== '') $leaveToday['id:' . $rid] = $l;
+        if ($code !== '') $leaveToday['code:' . $code] = $l;
+    }
+}
+
+$attendanceToday = [];
+foreach ($rows as $r) {
+    if (substr((string) ($r['date'] ?? ''), 0, 10) !== $today) continue;
+    $attendanceToday[] = $r;
+}
+
+// For admin: show all employees with today's status (attendance/leave/absent)
+$display = [];
+if (is_admin()) {
+    $attByEmp = [];
+    foreach ($attendanceToday as $r) {
+        $rid = (string) ($r['employee_record_id'] ?? ($r['marketing_employee']['id'] ?? ''));
+        $code = strtolower((string) ($r['employee_id'] ?? ($r['marketing_employee']['employee_id'] ?? '')));
+        if ($rid !== '') $attByEmp['id:' . $rid] = $r;
+        if ($code !== '') $attByEmp['code:' . $code] = $r;
+    }
+    foreach ($employees as $e) {
+        $rid = (string) ($e['id'] ?? '');
+        $code = strtolower((string) ($e['employee_id'] ?? ''));
+        $att = $attByEmp['id:' . $rid] ?? $attByEmp['code:' . $code] ?? null;
+        $leave = $leaveToday['id:' . $rid] ?? $leaveToday['code:' . $code] ?? null;
+        $status = 'Inactive';
+        if ($leave) $status = 'Leave';
+        if ($att) $status = (string) ($att['status'] ?? 'Checked In');
+        // normalize old values
+        $sl = strtolower($status);
+        if ($sl === 'checked_in') $status = 'Checked In';
+        if ($sl === 'checked_out') $status = 'Checked Out';
+        $display[] = [
+            'attendance_id' => $att['id'] ?? '',
+            'employee_code' => (string) ($e['employee_id'] ?? $e['id'] ?? ''),
+            'employee_name' => (string) ($e['full_name'] ?? ''),
+            'check_in_at' => $att['check_in_at'] ?? null,
+            'check_out_at' => $att['check_out_at'] ?? null,
+            'status' => $status,
+            'on_leave' => $leave ? true : false,
+        ];
+    }
+    // also include attendance rows for unknown employees
+    foreach ($attendanceToday as $r) {
+        $rid = (string) ($r['employee_record_id'] ?? ($r['marketing_employee']['id'] ?? ''));
+        $code = strtolower((string) ($r['employee_id'] ?? ($r['marketing_employee']['employee_id'] ?? '')));
+        if (($rid !== '' && isset($attByEmp['id:' . $rid]) && isset($empById[$rid])) ) continue;
+        if ($rid !== '' && isset($empById[$rid])) continue;
+        $name = (string) ($r['marketing_employee']['full_name'] ?? $r['employee_name'] ?? '');
+        $display[] = [
+            'attendance_id' => $r['id'] ?? '',
+            'employee_code' => (string) ($r['employee_id'] ?? ($r['marketing_employee']['employee_id'] ?? '')),
+            'employee_name' => $name,
+            'check_in_at' => $r['check_in_at'] ?? null,
+            'check_out_at' => $r['check_out_at'] ?? null,
+            'status' => (string) ($r['status'] ?? 'Checked In'),
+            'on_leave' => false,
+        ];
+    }
+} else {
+    // employee: own today's attendance rows
     $rec = (string) my_employee_record_id();
     $code = strtolower(my_employee_code());
-    $rows = array_values(array_filter($rows, function ($r) use ($rec, $code) {
+    foreach ($attendanceToday as $r) {
         $ids = array_map('strtolower', [
             (string) ($r['marketing_employee']['id'] ?? ''),
+            (string) ($r['employee_record_id'] ?? ''),
             (string) ($r['marketing_employee']['employee_id'] ?? ''),
             (string) ($r['employee_id'] ?? ''),
         ]);
-        return ($rec !== '' && in_array($rec, $ids, true)) || ($code !== '' && in_array($code, $ids, true));
-    }));
+        $mine = ($rec !== '' && in_array($rec, $ids, true)) || ($code !== '' && in_array($code, $ids, true));
+        if (!$mine) continue;
+        $status = (string) ($r['status'] ?? 'Checked In');
+        $sl = strtolower($status); if ($sl === 'checked_in') $status = 'Checked In'; if ($sl === 'checked_out') $status = 'Checked Out';
+        $display[] = [
+            'attendance_id' => $r['id'] ?? '',
+            'employee_code' => (string) ($r['employee_id'] ?? ($r['marketing_employee']['employee_id'] ?? my_employee_code())),
+            'employee_name' => (string) ($r['marketing_employee']['full_name'] ?? my_name()),
+            'check_in_at' => $r['check_in_at'] ?? null,
+            'check_out_at' => $r['check_out_at'] ?? null,
+            'status' => $status,
+            'on_leave' => false,
+        ];
+    }
+    if (!$display) {
+        $leave = $leaveToday['id:' . $rec] ?? $leaveToday['code:' . $code] ?? null;
+        $display[] = [
+            'attendance_id' => '',
+            'employee_code' => my_employee_code(),
+            'employee_name' => my_name(),
+            'check_in_at' => null,
+            'check_out_at' => null,
+            'status' => $leave ? 'Leave' : 'Inactive',
+            'on_leave' => (bool) $leave,
+        ];
+    }
 }
-$dateFilter = (string) get_param('date', '');
-if ($dateFilter !== '') {
-    $rows = array_values(array_filter($rows, fn($r) => substr((string) ($r['date'] ?? ''), 0, 10) === $dateFilter));
-}
-$today = date('Y-m-d');
-$checkedInToday = count(array_filter($rows, fn($r) => substr((string) ($r['date'] ?? ''), 0, 10) === $today));
 
-render_header('Attendance', 'attendance.php');
+// search with suggestions
+$q = strtolower(trim((string) get_param('q', '')));
+$statusFilter = trim((string) get_param('status', ''));
+if ($q !== '') {
+    $display = array_values(array_filter($display, fn($r) =>
+        str_contains(strtolower((string) $r['employee_name']), $q)
+        || str_contains(strtolower((string) $r['employee_code']), $q)
+        || str_contains(strtolower((string) $r['status']), $q)
+    ));
+}
+if ($statusFilter !== '') {
+    $display = array_values(array_filter($display, fn($r) => strtolower((string) $r['status']) === strtolower($statusFilter)));
+}
+
+$checkedInToday = count(array_filter($display, fn($r) => in_array(strtolower((string)$r['status']), ['checked in','checked out','active'], true)));
+$onLeaveToday = count(array_filter($display, fn($r) => strtolower((string)$r['status']) === 'leave'));
+
+// suggestions list
+$suggestions = [];
+foreach ($employees as $e) {
+    $label = trim((string) ($e['full_name'] ?? ''));
+    $code = trim((string) ($e['employee_id'] ?? ''));
+    if ($label !== '') $suggestions[] = $label;
+    if ($code !== '') $suggestions[] = $code;
+}
+$suggestions = array_values(array_unique($suggestions));
+
+render_header('Attendance', 'attendance');
 ?>
 <div class="page-head">
-  <div><h1>Attendance</h1><div class="sub">Check-in / check-out logs · <?= $checkedInToday ?> checked in today</div></div>
+  <div><h1>Attendance</h1><div class="sub">Today's attendance & leaves - <?= $checkedInToday ?> present / <?= $onLeaveToday ?> on leave</div></div>
   <div class="actions">
-    <button class="btn ghost" data-refresh>↻ Refresh</button>
-    <button class="btn primary" type="button" onclick="openModal('att-modal')">◷ Check In / Out</button>
+    <button class="btn ghost" data-refresh>Refresh</button>
+    <button class="btn primary" type="button" onclick="openModal('att-modal')">Check In / Out</button>
   </div>
 </div>
 
 <?php if ($error): ?><div class="alert error"><?= h($error) ?></div><?php endif; ?>
 
 <form class="search-bar" method="get" action="<?= h(page_url('attendance')) ?>">
-  <input type="date" name="date" value="<?= h($dateFilter) ?>">
-  <button class="btn blue sm" type="submit">Filter</button>
-  <a class="btn ghost sm" href="<?= h(page_url('attendance')) ?>">All</a>
+  <input type="search" name="q" list="employee-suggestions" placeholder="Search employee name, ID, status..." value="<?= h(get_param('q', '')) ?>">
+  <datalist id="employee-suggestions">
+    <?php foreach ($suggestions as $s): ?><option value="<?= h($s) ?>"><?php endforeach; ?>
+  </datalist>
+  <select name="status">
+    <option value="">All statuses</option>
+    <?php foreach (['Active','Inactive','Leave','Checked In','Checked Out'] as $st): ?>
+      <option value="<?= h($st) ?>" <?= $statusFilter === $st ? 'selected' : '' ?>><?= h($st) ?></option>
+    <?php endforeach; ?>
+  </select>
+  <button class="btn blue sm" type="submit">Search</button>
+  <a class="btn ghost sm" href="<?= h(page_url('attendance')) ?>">Clear</a>
 </form>
 
 <div class="table-wrap">
-<?php if (!$rows): ?>
-  <div class="empty"><span class="em-ico">◷</span>No attendance records found.</div>
+<?php if (!$display): ?>
+  <div class="empty"><span class="em-ico">*</span>No attendance records found for today.</div>
 <?php else: ?>
   <table>
-    <thead><tr><th>Date</th><th>Employee</th><th>Check In</th><th>Check Out</th><th>Working Hours</th><th>Address</th><th>Photos</th><th>Status</th></tr></thead>
+    <thead><tr><th>Employee ID</th><th>Employee Name</th><th>Check In</th><th>Check Out</th><th>Status</th><?php if (is_admin()): ?><th>Action</th><?php endif; ?></tr></thead>
     <tbody>
-    <?php foreach ($rows as $r): ?>
+    <?php foreach ($display as $r): ?>
       <tr>
-        <td><?= h(fmt_date($r['date'] ?? null)) ?></td>
-        <td><?= h($r['marketing_employee']['full_name'] ?? $r['employee_id'] ?? '—') ?></td>
+        <td><strong><?= h($r['employee_code'] ?: '-') ?></strong></td>
+        <td><?= h($r['employee_name'] ?: '-') ?></td>
         <td><?= h(fmt_time($r['check_in_at'] ?? null)) ?></td>
         <td><?= h(fmt_time($r['check_out_at'] ?? null)) ?></td>
-        <td><?= h($r['working_hours'] ?: '—') ?></td>
-        <td style="max-width:220px"><?= h($r['address'] ?: '—') ?></td>
-        <td>
-          <?php if (!empty($r['photo_url'])): ?><a href="<?= h($r['photo_url']) ?>" target="_blank" rel="noopener"><img class="photo-thumb" src="<?= h($r['photo_url']) ?>" alt="Check-in"></a><?php endif; ?>
-          <?php if (!empty($r['check_out_photo_url'])): ?><a href="<?= h($r['check_out_photo_url']) ?>" target="_blank" rel="noopener"><img class="photo-thumb" src="<?= h($r['check_out_photo_url']) ?>" alt="Check-out"></a><?php endif; ?>
-          <?php if (empty($r['photo_url']) && empty($r['check_out_photo_url'])): ?>—<?php endif; ?>
-        </td>
-        <td><?= badge(strtolower((string) ($r['status'] ?? '')) === 'checked_in' ? 'Checked In' : ($r['status'] ?? '—')) ?></td>
+        <td><?= badge($r['status'] ?: '-') ?></td>
+        <?php if (is_admin()): ?>
+          <td>
+            <?php if (!empty($r['attendance_id'])): ?>
+              <form method="post" action="<?= h(page_url('attendance')) ?>" style="display:flex;gap:6px;align-items:center">
+                <?= csrf_field() ?>
+                <input type="hidden" name="action" value="set_status">
+                <input type="hidden" name="id" value="<?= h($r['attendance_id']) ?>">
+                <select name="status" style="min-width:120px">
+                  <?php foreach (['Active','Inactive','Leave','Checked In','Checked Out'] as $st): ?>
+                    <option value="<?= h($st) ?>" <?= strtolower((string)$r['status']) === strtolower($st) ? 'selected' : '' ?>><?= h($st) ?></option>
+                  <?php endforeach; ?>
+                </select>
+                <button class="btn sm ghost" type="submit">Save</button>
+              </form>
+            <?php else: ?>
+              <span style="color:var(--text-muted);font-size:12px"><?= $r['on_leave'] ? 'On leave' : 'No check-in' ?></span>
+            <?php endif; ?>
+          </td>
+        <?php endif; ?>
       </tr>
     <?php endforeach; ?>
     </tbody>
@@ -120,7 +281,7 @@ render_header('Attendance', 'attendance.php');
 
 <div class="modal-backdrop" id="att-modal" <?= get_param('checkin') === '1' || is_post() ? '' : 'hidden' ?>>
   <div class="modal">
-    <header><h3>Check In / Check Out</h3><button class="btn ghost sm" type="button" data-close-modal="att-modal">✕</button></header>
+    <header><h3>Check In / Check Out</h3><button class="btn ghost sm" type="button" data-close-modal="att-modal">X</button></header>
     <form method="post" action="<?= h(page_url('attendance')) ?>">
       <?= csrf_field() ?>
       <div class="body">
