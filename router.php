@@ -1,4 +1,4 @@
-﻿<?php
+<?php
 // Local dev router for: php -S localhost:8000 router.php
 $uri = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH) ?: '/';
 $uri = rtrim($uri, '/');

@@ -1,4 +1,4 @@
-﻿<?php
+<?php
 return [
     'app_name' => 'UHSAF Portal',
     'base_url' => '', // '' for root domain, or '/portal' for a subfolder
