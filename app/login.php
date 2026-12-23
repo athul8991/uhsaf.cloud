@@ -46,7 +46,6 @@ if (is_post()) {
   <div class="login-card">
     <div class="logo">U</div>
     <h1 class="grad-text">UHSAF Portal</h1>
-    <p>Sign in with your UHSAF Portal account · Super Admin, Admin &amp; Employee</p>
 
     <?php if ($error): ?><div class="alert error"><?= h($error) ?></div><?php endif; ?>
     <?php $m = flash('success'); if ($m): ?><div class="alert success"><?= h($m) ?></div><?php endif; ?>
@@ -68,7 +67,6 @@ if (is_post()) {
       </div>
       <button class="btn primary" style="width:100%;padding:11px" type="submit">Sign In →</button>
     </form>
-    <div class="hint">Standalone UHSAF Portal · Local MySQL database</div>
   </div>
 </div>
 <script>

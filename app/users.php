@@ -30,8 +30,15 @@ if (is_post()) {
             $id = (string) post('id');
             $patch = [];
             if (in_array((string) post('status', ''), ['Active', 'Inactive'], true)) $patch['status'] = post('status');
+            $password = (string) post('password', '');
+            $confirm = (string) post('password_confirm', '');
+            if ($password !== '' || $confirm !== '') {
+                if (strlen($password) < 6) throw new RuntimeException('Password must be at least 6 characters.');
+                if ($password !== $confirm) throw new RuntimeException('Passwords do not match.');
+                $patch['password_hash'] = password_hash($password, PASSWORD_DEFAULT);
+            }
             if ($patch) store()->update('admins', $id, $patch);
-            flash('success', 'Admin account updated.');
+            flash('success', $password !== '' ? 'Admin password reset.' : 'Admin account updated.');
         } elseif ($action === 'delete') {
             store()->destroy('admins', post('id'));
             flash('success', 'Admin account deleted.');
@@ -51,7 +58,10 @@ if (get_param('edit')) {
 render_header('Admin Accounts', 'users');
 ?>
 <div class="page-head">
-  <div><h1>Admin Accounts</h1><div class="sub">Super Admin only · Register and manage Admin accounts (<code>admins</code> table)</div></div>
+  <div>
+    <h1>Admin Accounts</h1>
+    <div class="sub">Super Admin only · Register and manage Admin accounts</div>
+  </div>
   <div class="actions">
     <button class="btn ghost" data-refresh>↻ Refresh</button>
     <button class="btn primary" type="button" onclick="openModal('user-modal')">+ Register Admin</button>
@@ -74,6 +84,7 @@ render_header('Admin Accounts', 'users');
         <td><?= badge($u['status'] ?? 'Active') ?></td>
         <td class="row-actions">
           <a class="btn sm ghost" href="<?= h(page_url('users', ['edit' => $u['id']])) ?>">Edit</a>
+          <a class="btn sm ghost" href="<?= h(page_url('users', ['edit' => $u['id'], 'reset' => 1])) ?>">Reset Password</a>
           <form method="post" action="<?= h(page_url('users')) ?>" onsubmit="return confirm('Delete this admin account?')">
             <?= csrf_field() ?>
             <input type="hidden" name="action" value="delete">
@@ -103,6 +114,9 @@ render_header('Admin Accounts', 'users');
         <?php else: ?>
           <label class="field">Name <input value="<?= h($editing['name']) ?>" disabled></label>
           <label class="field">Email <input value="<?= h($editing['email']) ?>" disabled></label>
+          <div class="field full" style="margin-top:4px;color:var(--text-muted);font-size:12px">Reset password (optional) — leave blank to keep the current password.</div>
+          <label class="field">New password <input name="password" id="admin-new-password" type="password" minlength="6" autocomplete="new-password" placeholder="Enter new password"></label>
+          <label class="field">Confirm new password <input name="password_confirm" type="password" minlength="6" autocomplete="new-password" placeholder="Re-enter new password"></label>
         <?php endif; ?>
         <label class="field">Status
           <select name="status">
@@ -112,9 +126,12 @@ render_header('Admin Accounts', 'users');
       </div></div>
       <footer>
         <button class="btn ghost" type="button" data-close-modal="user-modal">Cancel</button>
-        <button class="btn primary" type="submit"><?= $editing ? 'Save Changes' : 'Create Admin Account' ?></button>
+        <button class="btn primary" type="submit"><?= $editing ? (get_param('reset') ? 'Reset Password' : 'Save Changes') : 'Create Admin Account' ?></button>
       </footer>
     </form>
   </div>
 </div>
+<?php if ($editing && get_param('reset')): ?>
+<script>document.addEventListener('DOMContentLoaded', function(){ var el = document.getElementById('admin-new-password'); if (el) el.focus(); });</script>
+<?php endif; ?>
 <?php render_footer(); ?>

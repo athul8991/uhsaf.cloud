@@ -25,7 +25,12 @@ if (is_post()) {
         if ($data['full_name'] === '') throw new RuntimeException('Full name is required.');
         $id = (string) post('id', '');
         $password = (string) post('password', '');
+        $passwordConfirm = (string) post('password_confirm', '');
         $username = trim((string) post('username', ''));
+        if ($password !== '' || $passwordConfirm !== '') {
+            if (strlen($password) < 6) throw new RuntimeException('Password must be at least 6 characters.');
+            if ($password !== $passwordConfirm) throw new RuntimeException('Passwords do not match.');
+        }
 
         if ($id !== '') {
             noco()->update('employees', $id, $data);
@@ -135,6 +140,7 @@ render_header('Employees', 'employees');
         <td><?= badge($e['status'] ?? 'Active') ?></td>
         <td class="row-actions">
           <a class="btn sm ghost" href="<?= h(page_url('employees', ['edit' => $e['id']])) ?>">Edit</a>
+          <a class="btn sm ghost" href="<?= h(page_url('employees', ['edit' => $e['id'], 'reset' => 1])) ?>">Reset Password</a>
           <?php if (is_super()): ?>
             <form method="post" action="<?= h(page_url('employees')) ?>" onsubmit="return confirm('Delete this employee?')">
               <?= csrf_field() ?><input type="hidden" name="action" value="delete"><input type="hidden" name="id" value="<?= h($e['id']) ?>">
@@ -166,15 +172,19 @@ render_header('Employees', 'employees');
             <option <?= (($editing['status'] ?? 'Active') === $s) ? 'selected' : '' ?>><?= $s ?></option>
           <?php endforeach; ?>
         </select></label>
-        <div class="field full" style="margin-top:4px;color:var(--text-muted);font-size:12px">Employee login (optional). Set a password to create/update portal login for this employee.</div>
+        <div class="field full" style="margin-top:4px;color:var(--text-muted);font-size:12px">Employee login / reset password (optional). Enter a new password to create or reset the portal login for this employee; leave blank to keep the current password.</div>
         <label class="field">Login username <input name="username" value="<?= h($editingUser['username'] ?? '') ?>" placeholder="optional"></label>
-        <label class="field">Portal password <input name="password" type="password" minlength="6" placeholder="<?= $editingUser ? 'Leave blank to keep current' : 'Set employee password' ?>"></label>
+        <label class="field">New portal password <input name="password" id="emp-new-password" type="password" minlength="6" autocomplete="new-password" placeholder="<?= $editingUser ? 'Leave blank to keep current' : 'Set employee password' ?>"></label>
+        <label class="field">Confirm new password <input name="password_confirm" type="password" minlength="6" autocomplete="new-password" placeholder="Re-enter new password"></label>
       </div></div>
       <footer>
         <button class="btn ghost" type="button" data-close-modal="emp-modal">Cancel</button>
-        <button class="btn primary" type="submit">Save Employee</button>
+        <button class="btn primary" type="submit"><?= $editing && get_param('reset') ? 'Reset Password' : 'Save Employee' ?></button>
       </footer>
     </form>
   </div>
 </div>
+<?php if ($editing && get_param('reset')): ?>
+<script>document.addEventListener('DOMContentLoaded', function(){ var el = document.getElementById('emp-new-password'); if (el) el.focus(); });</script>
+<?php endif; ?>
 <?php render_footer(); ?>

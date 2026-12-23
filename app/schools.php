@@ -104,7 +104,7 @@ foreach ($visits as $v) {
             'school_name' => $name ?: (string) ($master['school_name'] ?? ''),
             'city' => (string) ($v['city'] ?? ($master['city'] ?? '')),
             'area' => (string) ($v['area'] ?? ($master['area'] ?? '')),
-            'status' => (string) ($master['status'] ?? 'Active'),
+            'status' => (string) ($v['visit_status'] ?? $master['status'] ?? 'Active'),
             'coordinator_name' => (string) ($master['coordinator_name'] ?? ($v['coordinator_name'] ?? '')),
             'coordinator_number' => (string) ($master['coordinator_number'] ?? ($v['coordinator_number'] ?? '')),
             'coordinator_designation' => (string) ($master['coordinator_designation'] ?? ''),
@@ -116,6 +116,10 @@ foreach ($visits as $v) {
             'favourite_date_3' => (string) ($master['favourite_date_3'] ?? ''),
             'total_strength' => (string) ($master['total_strength'] ?? ($v['total_strength'] ?? '')),
         ];
+    } else {
+        // keep latest visit status for the school
+        $visitStatus = trim((string) ($v['visit_status'] ?? ''));
+        if ($visitStatus !== '') $byKey[$key]['status'] = $visitStatus;
     }
 }
 $rows = array_values($byKey);
