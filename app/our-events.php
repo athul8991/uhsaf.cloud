@@ -98,7 +98,7 @@ render_header('Our Events', 'our-events');
       <div class="body"><div class="form-grid">
         <label class="field full">Event name <input name="event_name" required value="<?= h($editing['event_name'] ?? '') ?>" placeholder="e.g. Drawing"></label>
         <label class="field">Time <input name="event_time" type="time" value="<?= h(substr((string) ($editing['event_time'] ?? ''), 0, 5)) ?>"></label>
-        <label class="field">Who <input name="who" value="<?= h($editing['who'] ?? '') ?>" placeholder="Who / coordinator"></label>
+        <label class="field">Cordinator <input name="who" value="<?= h($editing['who'] ?? '') ?>" placeholder="Who / coordinator"></label>
         <label class="field">Status
           <select name="status">
             <?php foreach (['Active','Inactive'] as $s): ?>
