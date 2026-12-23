@@ -155,14 +155,14 @@ render_header('Events', 'events');
         <label class="field">Event location <input name="location" value="<?= h($editing['location'] ?? '') ?>" placeholder="Location"></label>
         <label class="field">Event host <input name="host_name" value="<?= h($editing['host_name'] ?? '') ?>" placeholder="Host name"></label>
         <label class="field full">Employee reference
-          <select name="employee_id">
-            <option value="">â€” Select employee â€”</option>
+                    <select name="employee_id">
+            <option value="">-- Select employee --</option>
             <?php foreach ($employees as $e): $code = (string) ($e['employee_id'] ?: $e['id']); ?>
               <?php
-                  ((string) (['employee_id'] ?? '') === )
-                    || ((string) (['employee_record_id'] ?? '') === (string) (['id'] ?? ''));
+                $selected = ((string) ($editing['employee_id'] ?? '') === $code)
+                    || ((string) ($editing['employee_record_id'] ?? '') === (string) ($e['id'] ?? ''));
               ?>
-              <option value="<?= h() ?>" <?=  ? 'selected' : '' ?>>
+              <option value="<?= h($code) ?>" <?= $selected ? 'selected' : '' ?>>
                 <?= h(($e['full_name'] ?? 'Unnamed') . ' (' . ($e['employee_id'] ?: $e['id']) . ')') ?>
               </option>
             <?php endforeach; ?>
