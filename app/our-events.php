@@ -46,7 +46,7 @@ if (get_param('edit')) {
     foreach ($rows as $r) if ((string) $r['id'] === (string) get_param('edit')) { $editing = $r; break; }
 }
 
-render_header('Our Events', 'our-events');
+render_header('Event - Items', 'our-events');
 ?>
 <div class="page-head">
   <div><h1>Our Events</h1><div class="sub">Event master list (used in Student Registration)</div></div>
