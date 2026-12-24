@@ -10,9 +10,13 @@ if ($uri !== '/' && is_file($file)) {
     return false;
 }
 
-if (preg_match('#^/api/([a-z0-9_-]+)$#i', $uri, $m)) {
-    $target = __DIR__ . '/app/api/' . $m[1] . '.php';
-    if (is_file($target)) { require $target; return true; }
+if ($uri === '/api/notifications-count') {
+    require __DIR__ . '/app/api/notifications-count.php';
+    return true;
+}
+if (preg_match('#^/api(?:/.*)?$#i', $uri)) {
+    require __DIR__ . '/app/api/index.php';
+    return true;
 }
 
 if (preg_match('#^/([a-z0-9_-]+)$#i', $uri, $m)) {

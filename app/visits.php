@@ -40,6 +40,7 @@ if (is_post()) {
             'area'                => trim((string) post('area', '')),
             'city'                => trim((string) post('city', '')),
             'visit_status'        => trim((string) post('visit_status', 'Completed')) ?: 'Completed',
+            'remarks'             => trim((string) post('remarks', '')) ?: null,
             'photo_url'           => trim((string) post('photo_url', '')),
             'employee_id'         => $employeeId,
             'employee_name'       => $employeeName,
@@ -62,6 +63,8 @@ if ($q !== '') {
         || str_contains(strtolower((string) ($v['employee_name'] ?? '')), $q)
         || str_contains(strtolower((string) ($v['city'] ?? '')), $q)
         || str_contains(strtolower((string) ($v['area'] ?? '')), $q)
+        || str_contains(strtolower((string) ($v['remarks'] ?? '')), $q)
+        || str_contains(strtolower((string) ($v['outcome'] ?? '')), $q)
     ));
 }
 
@@ -77,7 +80,7 @@ render_header('School Visits', 'visits');
 <?php if ($error): ?><div class="alert error"><?= h($error) ?></div><?php endif; ?>
 
 <form class="search-bar" method="get" action="<?= h(page_url('visits')) ?>">
-  <input type="search" name="q" placeholder="Search school, code, employee, city/area..." value="<?= h(get_param('q', '')) ?>">
+  <input type="search" name="q" placeholder="Search school, code, employee, city/area, remarks..." value="<?= h(get_param('q', '')) ?>">
   <button class="btn blue sm" type="submit">Search</button>
   <a class="btn ghost sm" href="<?= h(page_url('visits')) ?>">Clear</a>
 </form>
@@ -85,7 +88,7 @@ render_header('School Visits', 'visits');
 <div class="table-wrap">
 <?php if (!$rows): ?><div class="empty"><span class="em-ico">*</span>No visits found.</div><?php else: ?>
   <table>
-    <thead><tr><th>Date</th><th>School</th><th>School Code</th><th>City / Area</th><th>Employee</th><th>Status</th><th>Photo</th></tr></thead>
+    <thead><tr><th>Date</th><th>School</th><th>School Code</th><th>City / Area</th><th>Employee</th><th>Status</th><th>Remarks</th><th>Photo</th></tr></thead>
     <tbody>
     <?php foreach ($rows as $v): $photo = trim((string) ($v['photo_url'] ?? '')); ?>
       <tr>
@@ -95,6 +98,7 @@ render_header('School Visits', 'visits');
         <td><?= h(trim((string) ($v['city'] ?? '') . (($v['city'] ?? '') && ($v['area'] ?? '') ? ' / ' : '') . (string) ($v['area'] ?? '')) ?: '-') ?></td>
         <td><?= h($v['employee_name'] ?: $v['employee_id'] ?: '-') ?></td>
         <td><?= badge($v['visit_status'] ?? 'Completed') ?></td>
+        <td style="max-width:260px"><?= h(trim((string) ($v['remarks'] ?? '') . (empty($v['remarks']) && !empty($v['outcome']) ? (string) $v['outcome'] : '')) ?: '-') ?></td>
         <td><?php if ($photo !== ''): ?><a class="btn sm ghost" href="<?= h($photo) ?>" target="_blank" rel="noopener">View</a><?php else: ?>-<?php endif; ?></td>
       </tr>
     <?php endforeach; ?>
@@ -122,6 +126,7 @@ render_header('School Visits', 'visits');
           </select>
         </label>
         <label class="field">Photo URL <input name="photo_url" placeholder="https://... (optional)"></label>
+        <label class="field full">Remarks <textarea name="remarks" rows="3" placeholder="Visit remarks..."></textarea></label>
         <?php if (is_admin()): ?>
           <label class="field full">Employee (from employees)
             <select name="employee_id" required>

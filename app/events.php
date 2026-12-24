@@ -93,6 +93,16 @@ if (get_param('feedback')) {
     foreach ($rows as $r) if ((string) $r['id'] === (string) get_param('feedback')) { $feedbackFor = $r; break; }
 }
 
+// Event host options come from visited schools.
+$visitedSchools = [];
+foreach (safe_list('visits') as $v) {
+    $name = trim((string) ($v['school_name'] ?? ''));
+    if ($name !== '' && !in_array($name, $visitedSchools, true)) $visitedSchools[] = $name;
+}
+sort($visitedSchools, SORT_NATURAL | SORT_FLAG_CASE);
+$currentHost = trim((string) ($editing['host_name'] ?? ''));
+if ($currentHost !== '' && !in_array($currentHost, $visitedSchools, true)) $visitedSchools[] = $currentHost;
+
 render_header('Events', 'events');
 ?>
 <div class="page-head">
@@ -153,7 +163,14 @@ render_header('Events', 'events');
         <label class="field">Date <input name="event_date" type="date" value="<?= h(substr((string) ($editing['event_date'] ?? ''), 0, 10)) ?>"></label>
         <label class="field">Time <input name="event_time" type="time" value="<?= h(substr((string) ($editing['event_time'] ?? ''), 0, 5)) ?>"></label>
         <label class="field">Event location <input name="location" value="<?= h($editing['location'] ?? '') ?>" placeholder="Location"></label>
-        <label class="field">Event host <input name="host_name" value="<?= h($editing['host_name'] ?? '') ?>" placeholder="Host name"></label>
+        <label class="field">Event host (visited schools)
+          <select name="host_name" required>
+            <option value="">- Select visited school -</option>
+            <?php foreach ($visitedSchools as $school): ?>
+              <option value="<?= h($school) ?>" <?= (($editing['host_name'] ?? '') === $school) ? 'selected' : '' ?>><?= h($school) ?></option>
+            <?php endforeach; ?>
+          </select>
+        </label>
         <label class="field full">Employee reference
                     <select name="employee_id">
             <option value="">-- Select employee --</option>

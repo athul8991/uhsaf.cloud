@@ -48,6 +48,7 @@ if (is_post()) {
     <h1 class="grad-text">UHSAF Portal</h1>
 
     <?php if ($error): ?><div class="alert error"><?= h($error) ?></div><?php endif; ?>
+    <?php $logoutMsg = flash('error'); if ($logoutMsg): ?><div class="alert error"><?= h($logoutMsg) ?></div><?php endif; ?>
     <?php $m = flash('success'); if ($m): ?><div class="alert success"><?= h($m) ?></div><?php endif; ?>
 
     <form method="post" action="<?= h(page_url('login', ['portal' => $portal])) ?>">

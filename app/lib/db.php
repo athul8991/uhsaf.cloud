@@ -38,6 +38,8 @@ final class Store
         'super_admins'  => 'super_admins',
         'admins'        => 'admins',
         'users'         => 'users',
+        'api_tokens'    => 'api_tokens',
+        'crash_reports' => 'crash_reports',
     ];
 
     private function table(string $resource): string
@@ -197,8 +199,8 @@ final class Store
             'employees' => ['employee_id','full_name','email','phone','department_name','designation_name','joining_date','status'],
             'tasks' => ['title','description','priority','status','due_date','assigned_date','completed_date','employee_record_id','employee_id','employee_name','assigned_by_name','remarks'],
             'leaves' => ['employee_record_id','employee_id','employee_name','leave_type','from_date','to_date','reason','status','approval_date','comments','approved_by_name'],
-            'attendance' => ['employee_record_id','employee_id','employee_name','date','check_in_at','check_out_at','working_hours','address','check_out_address','status','photo_url','check_out_photo_url'],
-            'visits' => ['employee_record_id','employee_id','employee_name','visit_date','school_name','school_code','school_phone','area','city','purpose','outcome','visit_status','applications_distributed','total_strength','coordinator_name','coordinator_number','photo_url'],
+            'attendance' => ['employee_record_id','employee_id','employee_name','date','check_in_at','check_out_at','working_hours','address','check_out_address','status','photo_url','check_out_photo_url','gps_lat','gps_lng','gps_accuracy'],
+            'visits' => ['employee_record_id','employee_id','employee_name','visit_date','school_name','school_code','school_phone','area','city','purpose','outcome','visit_status','applications_distributed','total_strength','coordinator_name','coordinator_number','photo_url','gps_lat','gps_lng','gps_accuracy','distance_from_previous_km','minutes_since_previous_visit','conductor','coordinator_designation','favourite_date_1','favourite_date_2','favourite_date_3','remarks','outcome'],
             'schools' => ['school_code','school_name','city','area','total_strength','coordinator_name','coordinator_number','coordinator_designation','favourite_date_1','favourite_date_2','favourite_date_3','status','employee_record_id','employee_id','employee_name'],
             'notifications' => ['employee_record_id','title','body','is_read','created_at'],
             'registrations' => ['school_id','school_name','student_name','class','district','area','event_name','phone_number','amount'],
@@ -207,6 +209,8 @@ final class Store
             'super_admins' => ['name','email','username','password_hash','status'],
             'admins' => ['name','email','username','password_hash','status'],
             'users' => ['name','email','username','password_hash','role','employee_id','status'],
+            'api_tokens' => ['user_id','account_table','token_hash','last_used_at','revoked_at','revoked_reason'],
+            'crash_reports' => ['name','email','issue','employee_record_id','employee_id'],
         ];
         return $cols[$resource] ?? [];
     }

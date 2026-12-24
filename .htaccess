@@ -16,8 +16,11 @@ RewriteCond %{REQUEST_FILENAME} -f [OR]
 RewriteCond %{REQUEST_FILENAME} -d
 RewriteRule ^ - [L]
 
-# Clean API routes: /api/name -> app/api/name.php
-RewriteRule ^api/([a-z0-9_-]+)$ app/api/$1.php [L,NC,QSA]
+# Portal polling endpoint
+RewriteRule ^api/notifications-count$ app/api/notifications-count.php [L,NC,QSA]
+
+# Mobile app REST API: /api/* -> app/api/index.php
+RewriteRule ^api/.*$ app/api/index.php [L,NC,QSA]
 
 # Clean app routes: /dashboard -> app/dashboard.php
 RewriteRule ^([a-z0-9_-]+)$ app/$1.php [L,NC,QSA]

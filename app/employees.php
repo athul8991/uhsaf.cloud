@@ -10,6 +10,11 @@ if (is_post()) {
     $action = (string) post('action', 'save');
     try {
         if ($action === 'delete' && is_super()) {
+            foreach (store()->list('users') as $u) {
+                if ((string) ($u['employee_id'] ?? '') === (string) post('id')) {
+                    store()->destroy('users', $u['id']);
+                }
+            }
             noco()->destroy('employees', post('id'));
             flash('success', 'Employee deleted.');
             redirect('employees');
@@ -34,33 +39,40 @@ if (is_post()) {
 
         if ($id !== '') {
             noco()->update('employees', $id, $data);
-            // Optionally set/reset employee portal login password
-            if ($password !== '') {
-                if (strlen($password) < 6) throw new RuntimeException('Password must be at least 6 characters.');
-                $accountEmail = $data['email'];
-                $accountName = $data['full_name'];
-                $existing = null;
-                foreach (store()->list('users') as $u) {
-                    if ((string) ($u['employee_id'] ?? '') === (string) $id) { $existing = $u; break; }
-                }
-                if ($existing) {
-                    store()->update('users', $existing['id'], ['password_hash' => password_hash($password, PASSWORD_DEFAULT), 'name' => $accountName, 'email' => $accountEmail ?: $existing['email'], 'username' => $username ?: ($existing['username'] ?? null)]);
-                } else {
-                    if ($accountEmail === '' && $username === '') throw new RuntimeException('Email or username is required to create employee login.');
-                    $login = $accountEmail !== '' ? $accountEmail : $username;
-                    if (store()->findUserByAccount($login)) throw new RuntimeException('An account with that email/username already exists.');
-                    store()->create('users', [
-                        'name' => $accountName,
-                        'email' => $accountEmail ?: ($username . '@uhsaf.local'),
-                        'username' => $username ?: null,
-                        'password_hash' => password_hash($password, PASSWORD_DEFAULT),
-                        'role' => 'employee',
-                        'employee_id' => (int) $id,
-                        'status' => 'Active',
-                    ]);
+            // Keep the portal login status in sync: inactive employees cannot sign in.
+            $accountStatus = strcasecmp($data['status'], 'Inactive') === 0 ? 'Inactive' : 'Active';
+            $existing = null;
+            foreach (store()->list('users') as $u) {
+                if ((string) ($u['employee_id'] ?? '') === (string) $id ||
+                    ($data['email'] !== '' && strcasecmp((string) ($u['email'] ?? ''), $data['email']) === 0)) {
+                    $existing = $u; break;
                 }
             }
-            flash('success', 'Employee updated.');
+            $accountPatch = ['status' => $accountStatus];
+            if ($password !== '') {
+                if (strlen($password) < 6) throw new RuntimeException('Password must be at least 6 characters.');
+                $accountPatch['password_hash'] = password_hash($password, PASSWORD_DEFAULT);
+                $accountPatch['name'] = $data['full_name'];
+                if ($data['email'] !== '') $accountPatch['email'] = $data['email'];
+                if ($username !== '') $accountPatch['username'] = $username;
+            }
+            if ($existing) {
+                store()->update('users', $existing['id'], $accountPatch);
+            } elseif ($password !== '') {
+                if ($data['email'] === '' && $username === '') throw new RuntimeException('Email or username is required to create employee login.');
+                $login = $data['email'] !== '' ? $data['email'] : $username;
+                if (store()->findUserByAccount($login)) throw new RuntimeException('An account with that email/username already exists.');
+                store()->create('users', [
+                    'name' => $data['full_name'],
+                    'email' => $data['email'] ?: ($username . '@uhsaf.local'),
+                    'username' => $username ?: null,
+                    'password_hash' => password_hash($password, PASSWORD_DEFAULT),
+                    'role' => 'employee',
+                    'employee_id' => (int) $id,
+                    'status' => $accountStatus,
+                ]);
+            }
+            flash('success', $password !== '' ? 'Employee updated and login password reset.' : 'Employee updated.');
         } else {
             $created = noco()->create('employees', $data);
             $newId = (string) ($created['id'] ?? '');
@@ -77,7 +89,7 @@ if (is_post()) {
                     'password_hash' => password_hash($password, PASSWORD_DEFAULT),
                     'role' => 'employee',
                     'employee_id' => $newId !== '' ? (int) $newId : null,
-                    'status' => 'Active',
+                    'status' => strcasecmp($data['status'], 'Inactive') === 0 ? 'Inactive' : 'Active',
                 ]);
                 flash('success', 'Employee added with login account.');
             } else {
