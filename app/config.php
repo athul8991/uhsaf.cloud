@@ -8,7 +8,7 @@ return [
         'port' => 3306,
         'name' => 'u245114243_uhsaf_portal',
         'user' => 'u245114243_uhsaf_admin',
-        'pass' => getenv('UHSAF_DB_PASSWORD') ?: 'SET_DATABASE_PASSWORD_HERE',
+        'pass' => getenv('UHSAF_DB_PASSWORD') ?: 'W!>0$BiW~f7',
         'charset' => 'utf8mb4',
     ],
 
