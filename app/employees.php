@@ -102,11 +102,14 @@ if (is_post()) {
 
 $rows = safe_list('employees');
 $q = strtolower(trim((string) get_param('q', '')));
+$allRows = $rows;
 if ($q !== '') {
     $rows = array_values(array_filter($rows, fn($e) =>
         str_contains(strtolower((string) ($e['full_name'] ?? '')), $q) ||
         str_contains(strtolower((string) ($e['employee_id'] ?? '')), $q) ||
-        str_contains(strtolower((string) ($e['email'] ?? '')), $q)
+        str_contains(strtolower((string) ($e['email'] ?? '')), $q) ||
+        str_contains(strtolower((string) ($e['phone'] ?? '')), $q) ||
+        str_contains(strtolower((string) ($e['status'] ?? '')), $q)
     ));
 }
 $editing = null;
@@ -132,7 +135,8 @@ render_header('Employees', 'employees');
 <?php if ($error): ?><div class="alert error"><?= h($error) ?></div><?php endif; ?>
 
 <form class="search-bar" method="get" action="<?= h(page_url('employees')) ?>">
-  <input type="search" name="q" placeholder="Search name, code, email..." value="<?= h(get_param('q', '')) ?>">
+  <input type="search" name="q" list="employees-suggestions" autocomplete="off" placeholder="Search name, code, email..." value="<?= h(get_param('q', '')) ?>">
+  <?php suggestions_datalist($allRows, ['employee_id', 'full_name', 'email', 'phone', 'status'], 'employees-suggestions'); ?>
   <button class="btn blue sm" type="submit">Search</button>
   <a class="btn ghost sm" href="<?= h(page_url('employees')) ?>">Clear</a>
 </form>

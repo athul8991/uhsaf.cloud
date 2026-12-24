@@ -57,6 +57,7 @@ if (is_post()) {
 }
 
 $rows = safe_list('registrations');
+$allRows = $rows;
 $q = strtolower(trim((string) get_param('q', '')));
 if ($q !== '') {
     $rows = array_values(array_filter($rows, fn($r) =>
@@ -64,7 +65,8 @@ if ($q !== '') {
         str_contains(strtolower((string) ($r['school_name'] ?? '')), $q) ||
         str_contains(strtolower((string) ($r['event_name'] ?? '')), $q) ||
         str_contains(strtolower((string) ($r['district'] ?? '')), $q) ||
-        str_contains(strtolower((string) ($r['area'] ?? '')), $q)
+        str_contains(strtolower((string) ($r['area'] ?? '')), $q) ||
+        str_contains(strtolower((string) ($r['phone_number'] ?? '')), $q)
     ));
 }
 $totalAmount = array_sum(array_map(fn($r) => (float) ($r['amount'] ?? 0), $rows));
@@ -81,7 +83,8 @@ render_header('Student Registrations', 'registrations');
 <?php if ($error): ?><div class="alert error"><?= h($error) ?></div><?php endif; ?>
 
 <form class="search-bar" method="get" action="<?= h(page_url('registrations')) ?>">
-  <input type="search" name="q" placeholder="Search student, school, event, district, area..." value="<?= h(get_param('q', '')) ?>">
+  <input type="search" name="q" list="registrations-suggestions" autocomplete="off" placeholder="Search student, school, event, district, area..." value="<?= h(get_param('q', '')) ?>">
+  <?php suggestions_datalist($allRows, ['student_name', 'school_name', 'event_name', 'district', 'area', 'phone_number'], 'registrations-suggestions'); ?>
   <button class="btn blue sm" type="submit">Search</button>
   <a class="btn ghost sm" href="<?= h(page_url('registrations')) ?>">Clear</a>
 </form>

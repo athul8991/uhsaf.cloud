@@ -24,8 +24,7 @@ function render_header(string $title, string $active = '', array $extra = []): v
     ];
     $unread = 0;
     try {
-        $filter = is_employee() && my_employee_record_id() ? ['_employeeRecordId' => my_employee_record_id()] : [];
-        $ns = safe_list('notifications', $filter);
+        $ns = is_admin() ? safe_list('notifications') : employee_owned_rows('notifications');
         foreach ($ns as $n) if (empty($n['is_read'])) $unread++;
     } catch (Throwable) {}
 ?>
@@ -103,7 +102,7 @@ function render_footer(): void
 </div>
 <script>
   window.UHSAF_NOTIF_URL = <?= json_encode(page_url('api/notifications-count')) ?>;
-  window.UHSAF_POLL_MS = <?= (int) ($cfg['notification_poll_ms'] ?? 20000) ?>;
+  window.UHSAF_POLL_MS = <?= (int) max(120000, (int) ($cfg['notification_poll_ms'] ?? 120000)) ?>;
 </script>
 <script src="<?= h(asset('js/portal.js')) ?>"></script>
 </body>

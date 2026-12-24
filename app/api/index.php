@@ -6,8 +6,14 @@ require_once __DIR__ . '/../lib/api.php';
 
 // CORS (the Flutter app sends no Origin, browsers may).
 if (!empty($_SERVER['HTTP_ORIGIN'])) {
-    header('Access-Control-Allow-Origin: ' . $_SERVER['HTTP_ORIGIN']);
-    header('Access-Control-Allow-Credentials: true');
+    $origin = (string) $_SERVER['HTTP_ORIGIN'];
+    $originHost = parse_url($origin, PHP_URL_HOST);
+    $requestHost = explode(':', (string) ($_SERVER['HTTP_HOST'] ?? ''))[0];
+    if ($originHost && strcasecmp($originHost, $requestHost) === 0) {
+        header('Access-Control-Allow-Origin: ' . $origin);
+        header('Access-Control-Allow-Credentials: true');
+        header('Vary: Origin');
+    }
 }
 header('Access-Control-Allow-Headers: Authorization, Content-Type, X-CSRF-Token');
 header('Access-Control-Allow-Methods: GET, POST, PATCH, PUT, DELETE, OPTIONS');
@@ -47,9 +53,8 @@ function api_visit_payload(array $v, array $emp): array
         'area' => (string) ($v['area'] ?? ''),
         'city' => (string) ($v['city'] ?? ''),
         'purpose' => (string) ($v['purpose'] ?? ''),
-        'outcome' => (string) ($v['outcome'] ?? ''),
         'visit_status' => (string) ($v['visit_status'] ?? ''),
-        'remarks' => (string) ($v['remarks'] ?? $v['outcome'] ?? ''),
+        'remarks' => (string) ($v['remarks'] ?? ''),
         'applications_distributed' => $v['applications_distributed'] ?? null,
         'total_strength' => $v['total_strength'] ?? null,
         'coordinator_name' => (string) ($v['coordinator_name'] ?? ''),
@@ -234,7 +239,6 @@ try {
             'area'               => api_str(api_field('area')),
             'city'               => api_str(api_field('city')),
             'purpose'            => api_str(api_field('purpose')),
-            'outcome'            => api_str(api_field('outcome')),
             'remarks'            => api_str(api_field('remarks')) ?: api_str(api_field('outcome')) ?: null,
             'visit_status'       => api_str(api_field('visit_status')) ?: 'confirmed',
             'applications_distributed' => api_field('applications_distributed'),
@@ -258,7 +262,6 @@ try {
         }
         $patch = api_pick_columns('visits', [
             'purpose' => api_str(api_field('purpose')),
-            'outcome' => api_str(api_field('outcome')),
             'remarks' => api_str(api_field('remarks')),
             'visit_status' => api_str(api_field('visit_status')),
         ]);

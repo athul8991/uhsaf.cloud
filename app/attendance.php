@@ -186,6 +186,7 @@ if (is_admin()) {
 }
 
 // search with suggestions
+$allRows = $display;
 $q = strtolower(trim((string) get_param('q', '')));
 $statusFilter = trim((string) get_param('status', ''));
 if ($q !== '') {
@@ -202,16 +203,6 @@ if ($statusFilter !== '') {
 $checkedInToday = count(array_filter($display, fn($r) => in_array(strtolower((string)$r['status']), ['checked in','checked out','active'], true)));
 $onLeaveToday = count(array_filter($display, fn($r) => strtolower((string)$r['status']) === 'leave'));
 
-// suggestions list
-$suggestions = [];
-foreach ($employees as $e) {
-    $label = trim((string) ($e['full_name'] ?? ''));
-    $code = trim((string) ($e['employee_id'] ?? ''));
-    if ($label !== '') $suggestions[] = $label;
-    if ($code !== '') $suggestions[] = $code;
-}
-$suggestions = array_values(array_unique($suggestions));
-
 render_header('Attendance', 'attendance');
 ?>
 <div class="page-head">
@@ -225,10 +216,8 @@ render_header('Attendance', 'attendance');
 <?php if ($error): ?><div class="alert error"><?= h($error) ?></div><?php endif; ?>
 
 <form class="search-bar" method="get" action="<?= h(page_url('attendance')) ?>">
-  <input type="search" name="q" list="employee-suggestions" placeholder="Search employee name, ID, status..." value="<?= h(get_param('q', '')) ?>">
-  <datalist id="employee-suggestions">
-    <?php foreach ($suggestions as $s): ?><option value="<?= h($s) ?>"><?php endforeach; ?>
-  </datalist>
+  <input type="search" name="q" list="attendance-suggestions" autocomplete="off" placeholder="Search employee name, ID, status..." value="<?= h(get_param('q', '')) ?>">
+  <?php suggestions_datalist($allRows, ['employee_name', 'employee_code', 'status'], 'attendance-suggestions'); ?>
   <select name="status">
     <option value="">All statuses</option>
     <?php foreach (['Active','Inactive','Leave','Checked In','Checked Out'] as $st): ?>

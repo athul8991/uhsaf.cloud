@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+// echo "hello";
 // Keep this file PHP 7-compatible so it can explain a PHP version mismatch.
 if (PHP_VERSION_ID < 80000) {
     http_response_code(500);

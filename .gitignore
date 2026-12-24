@@ -21,3 +21,8 @@ desktop.ini
 .vscode/
 .idea/
 *.swp
+
+#Folders
+bkp-old
+
+

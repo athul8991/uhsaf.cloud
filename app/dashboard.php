@@ -4,36 +4,14 @@ require_once __DIR__ . '/bootstrap.php';
 require_once __DIR__ . '/partials/layout.php';
 require_login();
 
-$mine = is_employee() && my_employee_record_id();
-$scope = $mine ? ['_employeeRecordId' => my_employee_record_id()] : [];
-
 $employees = is_admin() ? safe_list('employees') : [];
-$tasks     = safe_list('tasks', $scope);
-$leaves    = safe_list('leaves', $mine ? [] : $scope);
-$visits    = safe_list('visits', $scope);
-$attendance= safe_list('attendance', $scope);
-$notifs    = safe_list('notifications', $scope);
-$schools   = is_admin() ? safe_list('schools') : [];
-$regs      = is_admin() ? safe_list('registrations') : [];
-
-// Employee-scoped leaves/visits/attendance are filtered by matching employee code/record id.
-if ($mine) {
-    $empCode = strtolower(my_employee_code());
-    $recId = (string) my_employee_record_id();
-    $matchEmp = function ($row) use ($empCode, $recId) {
-        $ids = [
-            (string) ($row['employee_record_id'] ?? ''),
-            (string) ($row['employee_id'] ?? ''),
-            (string) ($row['marketing_employee']['id'] ?? ''),
-            (string) ($row['marketing_employee']['employee_id'] ?? ''),
-        ];
-        return in_array($recId, $ids, true) || ($empCode !== '' && in_array($empCode, array_map('strtolower', $ids), true));
-    };
-    $leaves = array_values(array_filter($leaves, $matchEmp));
-    $visits = array_values(array_filter($visits, $matchEmp));
-    $attendance = array_values(array_filter($attendance, $matchEmp));
-    $notifs = array_values(array_filter($notifs, $matchEmp));
-}
+$tasks = is_admin() ? safe_list('tasks') : employee_owned_rows('tasks');
+$leaves = is_admin() ? safe_list('leaves') : employee_owned_rows('leaves');
+$visits = is_admin() ? safe_list('visits') : employee_owned_rows('visits');
+$attendance = is_admin() ? safe_list('attendance') : employee_owned_rows('attendance');
+$notifs = is_admin() ? safe_list('notifications') : employee_owned_rows('notifications');
+$schools = is_admin() ? safe_list('schools') : [];
+$regs = is_admin() ? safe_list('registrations') : [];
 
 $activeEmployees = count(array_filter($employees, fn($e) => strtolower((string) ($e['status'] ?? '')) === 'active'));
 $openTasks = count(array_filter($tasks, fn($t) => !in_array(strtolower((string) ($t['status'] ?? '')), ['completed', 'done', 'cancelled'], true)));

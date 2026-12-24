@@ -30,7 +30,7 @@ if (is_post()) {
             // employee submitting own visit
             $me = $employees; // not used
             $employeeName = my_name();
-            $employeeId = (string) (current_user()['employee_code'] ?? current_user()['username'] ?? '');
+            $employeeId = my_employee_code();
         }
 
         noco()->create('visits', [
@@ -52,8 +52,10 @@ if (is_post()) {
 }
 
 $filter = [];
-if (is_employee() && my_employee_record_id()) $filter['_employeeRecordId'] = my_employee_record_id();
-$rows = safe_list('visits', $filter);
+if (is_employee() && !my_employee_record_id() && !my_employee_code()) $filter['employee_record_id'] = '__NO_LINKED_EMPLOYEE__';
+elseif (is_employee()) $filter['_employeeRecordId'] = my_employee_record_id() ?: my_employee_code();
+$allRows = safe_list('visits', $filter);
+$rows = $allRows;
 
 $q = strtolower(trim((string) get_param('q', '')));
 if ($q !== '') {
@@ -63,8 +65,8 @@ if ($q !== '') {
         || str_contains(strtolower((string) ($v['employee_name'] ?? '')), $q)
         || str_contains(strtolower((string) ($v['city'] ?? '')), $q)
         || str_contains(strtolower((string) ($v['area'] ?? '')), $q)
+        || str_contains(strtolower((string) ($v['visit_status'] ?? '')), $q)
         || str_contains(strtolower((string) ($v['remarks'] ?? '')), $q)
-        || str_contains(strtolower((string) ($v['outcome'] ?? '')), $q)
     ));
 }
 
@@ -80,7 +82,8 @@ render_header('School Visits', 'visits');
 <?php if ($error): ?><div class="alert error"><?= h($error) ?></div><?php endif; ?>
 
 <form class="search-bar" method="get" action="<?= h(page_url('visits')) ?>">
-  <input type="search" name="q" placeholder="Search school, code, employee, city/area, remarks..." value="<?= h(get_param('q', '')) ?>">
+  <input type="search" name="q" list="visits-suggestions" autocomplete="off" placeholder="Search school, code, employee, city/area, remarks..." value="<?= h(get_param('q', '')) ?>">
+  <?php suggestions_datalist($allRows, ['school_name', 'school_code', 'employee_name', 'city', 'area', 'visit_status', 'remarks'], 'visits-suggestions'); ?>
   <button class="btn blue sm" type="submit">Search</button>
   <a class="btn ghost sm" href="<?= h(page_url('visits')) ?>">Clear</a>
 </form>
@@ -98,7 +101,7 @@ render_header('School Visits', 'visits');
         <td><?= h(trim((string) ($v['city'] ?? '') . (($v['city'] ?? '') && ($v['area'] ?? '') ? ' / ' : '') . (string) ($v['area'] ?? '')) ?: '-') ?></td>
         <td><?= h($v['employee_name'] ?: $v['employee_id'] ?: '-') ?></td>
         <td><?= badge($v['visit_status'] ?? 'Completed') ?></td>
-        <td style="max-width:260px"><?= h(trim((string) ($v['remarks'] ?? '') . (empty($v['remarks']) && !empty($v['outcome']) ? (string) $v['outcome'] : '')) ?: '-') ?></td>
+        <td style="max-width:260px"><?= h(trim((string) ($v['remarks'] ?? '')) ?: '-') ?></td>
         <td><?php if ($photo !== ''): ?><a class="btn sm ghost" href="<?= h($photo) ?>" target="_blank" rel="noopener">View</a><?php else: ?>-<?php endif; ?></td>
       </tr>
     <?php endforeach; ?>

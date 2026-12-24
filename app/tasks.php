@@ -2,10 +2,10 @@
 declare(strict_types=1);
 require_once __DIR__ . '/bootstrap.php';
 require_once __DIR__ . '/partials/layout.php';
-require_admin();
+require_login();
 
 $error = '';
-$employees = safe_list('employees');
+$employees = is_admin() ? safe_list('employees') : [];
 
 /** Resolve an employee code to the numeric portal employees.id. */
 function resolve_employee_record(array $employees, string $code): ?array
@@ -19,12 +19,14 @@ function resolve_employee_record(array $employees, string $code): ?array
 if (is_post()) {
     verify_csrf();
     $action = (string) post('action', 'save');
+    if (!is_admin()) { http_response_code(403); exit('Only administrators can modify tasks.'); }
     try {
         if ($action === 'delete' && is_super()) {
             noco()->destroy('tasks', post('id'));
             flash('success', 'Task deleted.');
             redirect('tasks');
         }
+        if ($action === 'delete') throw new RuntimeException('Only super admins may delete tasks.');
         if ($action === 'status') {
             $status = post('status', 'Completed');
             $patch = ['status' => $status];
@@ -93,7 +95,8 @@ if (is_post()) {
     }
 }
 
-$tasks = safe_list('tasks');
+$tasks = is_admin() ? safe_list('tasks') : employee_owned_rows('tasks');
+$allRows = $tasks;
 $q = strtolower(trim((string) get_param('q', '')));
 $statusFilter = (string) get_param('status', '');
 if ($q !== '') {
@@ -101,7 +104,9 @@ if ($q !== '') {
         return str_contains(strtolower((string) ($t['title'] ?? '')), $q)
             || str_contains(strtolower((string) ($t['employee_name'] ?? '')), $q)
             || str_contains(strtolower((string) ($t['employee_id'] ?? '')), $q)
-            || str_contains(strtolower((string) ($t['assigned_by_name'] ?? '')), $q);
+            || str_contains(strtolower((string) ($t['assigned_by_name'] ?? '')), $q)
+            || str_contains(strtolower((string) ($t['status'] ?? '')), $q)
+            || str_contains(strtolower((string) ($t['priority'] ?? '')), $q);
     }));
 }
 if ($statusFilter !== '') {
@@ -109,28 +114,29 @@ if ($statusFilter !== '') {
 }
 
 $editing = null;
-if (get_param('edit')) {
+if (is_admin() && get_param('edit')) {
     foreach ($tasks as $t) if ((string) $t['id'] === (string) get_param('edit')) { $editing = $t; break; }
     if (!$editing) {
         foreach (safe_list('tasks') as $t) if ((string) $t['id'] === (string) get_param('edit')) { $editing = $t; break; }
     }
 }
-$showModal = $editing !== null || get_param('new') === '1' || is_post();
+$showModal = is_admin() && ($editing !== null || get_param('new') === '1' || is_post());
 
-render_header('Tasks', 'tasks.php');
+render_header('Tasks', 'tasks');
 ?>
 <div class="page-head">
   <div><h1>Tasks</h1><div class="sub">Assign, track and complete field tasks</div></div>
   <div class="actions">
     <button class="btn ghost" data-refresh>↻ Refresh</button>
-    <button class="btn primary" type="button" onclick="openModal('task-modal')">+ Assign Task</button>
+    <?php if (is_admin()): ?><button class="btn primary" type="button" onclick="openModal('task-modal')">+ Assign Task</button><?php endif; ?>
   </div>
 </div>
 
 <?php if ($error): ?><div class="alert error"><?= h($error) ?></div><?php endif; ?>
 
 <form class="search-bar" method="get" action="<?= h(page_url('tasks')) ?>">
-  <input type="search" name="q" placeholder="Search title, employee, assigner…" value="<?= h(get_param('q', '')) ?>">
+  <input type="search" name="q" list="tasks-suggestions" autocomplete="off" placeholder="Search title, employee, assigner…" value="<?= h(get_param('q', '')) ?>">
+  <?php suggestions_datalist($allRows, ['title', 'employee_name', 'employee_id', 'assigned_by_name', 'status', 'priority'], 'tasks-suggestions'); ?>
   <select name="status">
     <option value="">All statuses</option>
     <?php foreach (['Pending', 'In Progress', 'Completed', 'Cancelled'] as $s): ?>
@@ -159,8 +165,8 @@ render_header('Tasks', 'tasks.php');
         <td><?= badge($t['priority'] ?? '') ?></td>
         <td><?= badge($t['status'] ?? 'Pending') ?></td>
         <td class="row-actions">
-          <a class="btn sm ghost" href="<?= h(page_url('tasks', ['edit' => $t['id']])) ?>">Edit</a>
-          <?php if (strtolower((string) ($t['status'] ?? '')) !== 'completed'): ?>
+          <?php if (is_admin()): ?><a class="btn sm ghost" href="<?= h(page_url('tasks', ['edit' => $t['id']])) ?>">Edit</a><?php endif; ?>
+          <?php if (is_admin() && strtolower((string) ($t['status'] ?? '')) !== 'completed'): ?>
             <form method="post" action="<?= h(page_url('tasks')) ?>" onsubmit="return confirm('Mark this task completed?')">
               <?= csrf_field() ?><input type="hidden" name="action" value="status"><input type="hidden" name="id" value="<?= h($t['id']) ?>"><input type="hidden" name="status" value="Completed">
               <button class="btn sm" type="submit">Complete</button>
@@ -181,6 +187,7 @@ render_header('Tasks', 'tasks.php');
 </div>
 
 <!-- Task form dialog: Task title, Employee dropdown, Due date, Assigned by (disabled), Priority, Description. No Status field. -->
+<?php if (is_admin()): ?>
 <div class="modal-backdrop" id="task-modal" <?= $showModal ? '' : 'hidden' ?>>
   <div class="modal">
     <header>
@@ -235,4 +242,5 @@ render_header('Tasks', 'tasks.php');
     </form>
   </div>
 </div>
+<?php endif; ?>
 <?php render_footer(); ?>

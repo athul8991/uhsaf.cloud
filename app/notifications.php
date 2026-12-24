@@ -12,7 +12,12 @@ if (is_post()) {
     $action = (string) post('action', 'read');
     try {
         if ($action === 'read') {
-            noco()->update('notifications', post('id'), ['is_read' => true, 'status' => 'Read']);
+            $notification = noco()->get('notifications', post('id'));
+            if (!$notification) throw new RuntimeException('Notification not found.');
+            if (!is_admin() && ((string) (my_employee_record_id() ?? '') === '' || (string) ($notification['employee_record_id'] ?? '') !== (string) my_employee_record_id())) {
+                http_response_code(403); throw new RuntimeException('Not authorized to update this notification.');
+            }
+            noco()->update('notifications', post('id'), ['is_read' => true]);
             flash('success', 'Marked as read.');
         } elseif ($action === 'send' && is_admin()) {
             $rec = trim((string) post('employee_id', ''));
@@ -25,18 +30,14 @@ if (is_post()) {
                 'created_at'         => gmdate('c'),
             ]);
             flash('success', 'Notification sent to employee.');
-        }
+        } else { throw new RuntimeException('Not authorized to send notifications.'); }
         redirect('notifications');
     } catch (Throwable $e) {
         $error = $e->getMessage();
     }
 }
 
-$rows = safe_list('notifications');
-if (is_employee()) {
-    $rec = (string) my_employee_record_id();
-    $rows = array_values(array_filter($rows, fn($n) => $rec !== '' && (string) ($n['employee_record_id'] ?? '') === $rec));
-}
+$rows = is_admin() ? safe_list('notifications') : employee_owned_rows('notifications');
 $unread = count(array_filter($rows, fn($n) => empty($n['is_read'])));
 
 render_header('Notifications', 'notifications.php');

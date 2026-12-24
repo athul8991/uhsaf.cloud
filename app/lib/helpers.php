@@ -69,6 +69,34 @@ function verify_csrf(): void
     if (!hash_equals(csrf_token(), $token)) { http_response_code(403); exit('Invalid session token. Please refresh and try again.'); }
 }
 
+/** Unique, sorted suggestion values drawn from real table rows. */
+function search_suggestions(array $rows, array $keys, int $limit = 400): array
+{
+    $values = [];
+    foreach ($rows as $row) {
+        if (!is_array($row)) continue;
+        foreach ($keys as $key) {
+            $value = trim((string) ($row[$key] ?? ''));
+            if ($value !== '' && !isset($values[strtolower($value)])) {
+                $values[strtolower($value)] = $value;
+            }
+        }
+    }
+    $out = array_values($values);
+    sort($out, SORT_NATURAL | SORT_FLAG_CASE);
+    return array_slice($out, 0, $limit);
+}
+
+/** Render a <datalist> so search boxes suggest values from the underlying table. */
+function suggestions_datalist(array $rows, array $keys, string $id = 'search-suggestions'): void
+{
+    echo '<datalist id="' . h($id) . '">';
+    foreach (search_suggestions($rows, $keys) as $value) {
+        echo '<option value="' . h($value) . '"></option>';
+    }
+    echo '</datalist>';
+}
+
 function flash(string $key, ?string $msg = null)
 {
     if ($msg === null) { $m = $_SESSION['flash'][$key] ?? null; unset($_SESSION['flash'][$key]); return $m; }
@@ -140,4 +168,22 @@ function u_strimwidth(string $s, int $start, int $width, string $marker = '…')
     if (function_exists('mb_strimwidth')) return mb_strimwidth($s, $start, $width, $marker, 'UTF-8');
     if (strlen($s) <= $width) return $s;
     return substr($s, $start, max(0, $width - strlen($marker))) . $marker;
+}
+
+/** Server-side employee ownership scope. Missing linkage means no records. */
+function employee_owned_rows(string $resource): array
+{
+    $recordId = (string) (my_employee_record_id() ?? '');
+    $code = (string) my_employee_code();
+    if ($recordId === '' && $code === '') return [];
+    $filters = [];
+    if ($recordId !== '') $filters[] = ['employee_record_id' => $recordId];
+    if ($code !== '') $filters[] = ['employee_id' => $code];
+    $result = [];
+    foreach ($filters as $filter) {
+        foreach (safe_list($resource, $filter) as $row) {
+            $result[(string) ($row['id'] ?? count($result))] = $row;
+        }
+    }
+    return array_values($result);
 }

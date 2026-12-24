@@ -8,7 +8,7 @@ return [
         'port' => 3306,
         'name' => 'u245114243_uhsaf_portal',
         'user' => 'u245114243_uhsaf_admin',
-        'pass' => 'W!>0$BiW~f7',
+        'pass' => getenv('UHSAF_DB_PASSWORD') ?: 'SET_DATABASE_PASSWORD_HERE',
         'charset' => 'utf8mb4',
     ],
 
@@ -16,7 +16,7 @@ return [
     'admin_roles' => ['admin', 'super_admin'],
     'super_roles' => ['super_admin'],
 
-    'notification_poll_ms' => 20000,
+    'notification_poll_ms' => 120000,
 
     // Temporary diagnostic key: set e.g. 'uhsaf-check-123', then open
     // https://yourdomain.com/app/check.php?key=uhsaf-check-123 (clear it after fixing).

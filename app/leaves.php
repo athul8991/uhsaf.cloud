@@ -91,6 +91,17 @@ if (is_employee()) {
         return ($rec !== '' && in_array($rec, $ids, true)) || ($code !== '' && in_array($code, $ids, true));
     }));
 }
+$allLeaves = $leaves;
+$q = strtolower(trim((string) get_param('q', '')));
+if ($q !== '') {
+    $leaves = array_values(array_filter($leaves, fn($l) =>
+        str_contains(strtolower((string) ($l['employee_name'] ?? '')), $q) ||
+        str_contains(strtolower((string) ($l['employee_id'] ?? '')), $q) ||
+        str_contains(strtolower((string) ($l['leave_type'] ?? '')), $q) ||
+        str_contains(strtolower((string) ($l['reason'] ?? '')), $q) ||
+        str_contains(strtolower((string) ($l['status'] ?? '')), $q)
+    ));
+}
 $statusFilter = (string) get_param('status', '');
 if ($statusFilter !== '') {
     $leaves = array_values(array_filter($leaves, fn($l) => strtolower((string) ($l['status'] ?? '')) === strtolower($statusFilter)));
@@ -109,6 +120,8 @@ render_header('Leaves', 'leaves.php');
 <?php if ($error): ?><div class="alert error"><?= h($error) ?></div><?php endif; ?>
 
 <form class="search-bar" method="get" action="<?= h(page_url('leaves')) ?>">
+  <input type="search" name="q" list="leaves-suggestions" autocomplete="off" placeholder="Search employee, type, reason..." value="<?= h(get_param('q', '')) ?>">
+  <?php suggestions_datalist($allLeaves, ['employee_name', 'employee_id', 'leave_type', 'reason', 'status'], 'leaves-suggestions'); ?>
   <select name="status">
     <option value="">All statuses</option>
     <?php foreach (['Pending', 'Approved', 'Rejected'] as $s): ?>

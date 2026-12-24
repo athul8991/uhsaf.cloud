@@ -14,10 +14,8 @@ function db(): PDO
             PDO::ATTR_EMULATE_PREPARES => false,
         ]);
     } catch (PDOException $e) {
-        throw new RuntimeException(
-            'Database connection failed (' . $c['host'] . ':' . $c['port'] . '/' . $c['name'] . ', user ' . $c['user'] . '): ' . $e->getMessage(),
-            0, $e
-        );
+        error_log('UHSAF database connection failed: ' . $e->getMessage());
+        throw new RuntimeException('Database temporarily unavailable. Please try again later.', 0, $e);
     }
     return $pdo;
 }
@@ -200,7 +198,7 @@ final class Store
             'tasks' => ['title','description','priority','status','due_date','assigned_date','completed_date','employee_record_id','employee_id','employee_name','assigned_by_name','remarks'],
             'leaves' => ['employee_record_id','employee_id','employee_name','leave_type','from_date','to_date','reason','status','approval_date','comments','approved_by_name'],
             'attendance' => ['employee_record_id','employee_id','employee_name','date','check_in_at','check_out_at','working_hours','address','check_out_address','status','photo_url','check_out_photo_url','gps_lat','gps_lng','gps_accuracy'],
-            'visits' => ['employee_record_id','employee_id','employee_name','visit_date','school_name','school_code','school_phone','area','city','purpose','outcome','visit_status','applications_distributed','total_strength','coordinator_name','coordinator_number','photo_url','gps_lat','gps_lng','gps_accuracy','distance_from_previous_km','minutes_since_previous_visit','conductor','coordinator_designation','favourite_date_1','favourite_date_2','favourite_date_3','remarks','outcome'],
+            'visits' => ['employee_record_id','employee_id','employee_name','visit_date','school_name','school_code','school_phone','area','city','purpose','outcome','visit_status','applications_distributed','total_strength','coordinator_name','coordinator_number','photo_url','gps_lat','gps_lng','gps_accuracy','distance_from_previous_km','minutes_since_previous_visit','conductor','coordinator_designation','favourite_date_1','favourite_date_2','favourite_date_3','remarks'],
             'schools' => ['school_code','school_name','city','area','total_strength','coordinator_name','coordinator_number','coordinator_designation','favourite_date_1','favourite_date_2','favourite_date_3','status','employee_record_id','employee_id','employee_name'],
             'notifications' => ['employee_record_id','title','body','is_read','created_at'],
             'registrations' => ['school_id','school_name','student_name','class','district','area','event_name','phone_number','amount'],

@@ -130,6 +130,7 @@ foreach ($rows as &$s) {
 unset($s);
 usort($rows, fn($a,$b) => strcmp(strtolower($a['school_name']), strtolower($b['school_name'])));
 
+$allRows = $rows;
 $q = strtolower(trim((string) get_param('q', '')));
 if ($q !== '') {
     $rows = array_values(array_filter($rows, fn($s) =>
@@ -137,6 +138,10 @@ if ($q !== '') {
         str_contains(strtolower((string) ($s['school_code'] ?? '')), $q) ||
         str_contains(strtolower((string) ($s['city'] ?? '')), $q) ||
         str_contains(strtolower((string) ($s['area'] ?? '')), $q) ||
+        str_contains(strtolower((string) ($s['status'] ?? '')), $q) ||
+        str_contains(strtolower((string) ($s['coordinator_name'] ?? '')), $q) ||
+        str_contains(strtolower((string) ($s['coordinator_number'] ?? '')), $q) ||
+        str_contains(strtolower((string) ($s['_fav_dates'] ?? '')), $q) ||
         str_contains(strtolower((string) ($s['_employee_label'] ?? '')), $q)
     ));
 }
@@ -160,7 +165,8 @@ render_header('Schools', 'schools');
 <?php if ($error): ?><div class="alert error"><?= h($error) ?></div><?php endif; ?>
 
 <form class="search-bar" method="get" action="<?= h(page_url('schools')) ?>">
-  <input type="search" name="q" placeholder="Search school, code, city/area, employee..." value="<?= h(get_param('q', '')) ?>">
+  <input type="search" name="q" list="schools-suggestions" autocomplete="off" placeholder="Search school, code, city/area, employee..." value="<?= h(get_param('q', '')) ?>">
+  <?php suggestions_datalist($allRows, ['school_code', 'school_name', 'city', 'area', 'status', 'coordinator_name', 'coordinator_number', '_employee_label', '_fav_dates'], 'schools-suggestions'); ?>
   <button class="btn blue sm" type="submit">Search</button>
   <a class="btn ghost sm" href="<?= h(page_url('schools')) ?>">Clear</a>
 </form>

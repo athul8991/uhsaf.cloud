@@ -132,16 +132,19 @@
   // Notification badge polling (20s, like field_app DeviceNotificationSync)
   const badge = document.getElementById('notif-count');
   if (badge && window.UHSAF_NOTIF_URL) {
+    let polling = false;
     const poll = async () => {
+      if (document.hidden || polling) return;
+      polling = true;
       try {
         const r = await fetch(window.UHSAF_NOTIF_URL, { credentials: 'same-origin' });
         if (!r.ok) return;
         const j = await r.json();
         badge.textContent = String(j.unread ?? 0);
         badge.hidden = !(j.unread > 0);
-      } catch (_) {}
+      } catch (_) {} finally { polling = false; }
     };
     poll();
-    setInterval(poll, window.UHSAF_POLL_MS || 20000);
+    setInterval(poll, Math.max(120000, window.UHSAF_POLL_MS || 120000));
   }
 })();
