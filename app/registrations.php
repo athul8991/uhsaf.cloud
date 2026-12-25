@@ -53,7 +53,10 @@ if (is_post()) {
         ]);
         flash('success', 'Student registration added.');
         redirect('registrations');
-    } catch (Throwable $e) { $error = $e->getMessage(); }
+    } catch (Throwable $e) {
+        flash('error', $e->getMessage());
+        redirect('registrations');
+    }
 }
 
 $rows = safe_list('registrations');
@@ -91,10 +94,10 @@ render_header('Student Registrations', 'registrations');
   <div><h1>Student Registrations</h1><div class="sub"><?= count($rows) ?> records - Total amount <?= number_format($totalAmount, 2) ?></div></div>
   <div class="actions">
     <button class="btn ghost" data-refresh>Refresh</button>
-    <button class="btn primary" type="button" onclick="openModal('reg-modal')">+ Add Registration</button>
+    <button class="btn primary" <?= modal_open_attrs('reg-modal', [], ['reset' => 1, 'title' => 'Add Registration', 'submit-label' => 'Save Registration']) ?>>+ Add Registration</button>
   </div>
 </div>
-<?php if ($error): ?><div class="alert error"><?= h($error) ?></div><?php endif; ?>
+
 
 <div class="stats">
 <?php foreach ($regStats as $s): ?>
@@ -135,7 +138,7 @@ render_header('Student Registrations', 'registrations');
 <?php endif; ?>
 </div>
 
-<div class="modal-backdrop" id="reg-modal" <?= get_param('new') === '1' || is_post() ? '' : 'hidden' ?>>
+<div class="modal-backdrop" id="reg-modal" hidden>
   <div class="modal">
     <header><h3>Add Student Registration</h3><button class="btn ghost sm" type="button" data-close-modal="reg-modal">X</button></header>
     <form method="post" action="<?= h(page_url('registrations')) ?>">

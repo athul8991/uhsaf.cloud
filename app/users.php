@@ -44,16 +44,13 @@ if (is_post()) {
             flash('success', 'Admin account deleted.');
         }
         redirect('users');
-    } catch (Throwable $e) { $error = $e->getMessage(); }
+    } catch (Throwable $e) {
+        flash('error', $e->getMessage());
+        redirect('users');
+    }
 }
 
 $admins = store()->list('admins');
-$editing = null;
-if (get_param('edit')) {
-    foreach ($admins as $u) {
-        if ((string) $u['id'] === (string) get_param('edit')) { $editing = $u; break; }
-    }
-}
 
 render_header('Admin Accounts', 'users');
 ?>
@@ -64,10 +61,9 @@ render_header('Admin Accounts', 'users');
   </div>
   <div class="actions">
     <button class="btn ghost" data-refresh>↻ Refresh</button>
-    <button class="btn primary" type="button" onclick="openModal('user-modal')">+ Register Admin</button>
+    <button class="btn primary" <?= modal_open_attrs('user-modal', [], ['reset' => 1, 'mode' => 'create', 'mode-only' => 'create', 'action-value' => 'create', 'title' => 'Register Admin', 'submit-label' => 'Create Admin Account']) ?>>+ Register Admin</button>
   </div>
 </div>
-<?php if ($error): ?><div class="alert error"><?= h($error) ?></div><?php endif; ?>
 
 <div class="table-wrap">
 <?php if (!$admins): ?><div class="empty"><span class="em-ico">⚙</span>No admin accounts yet. Register the first admin.</div><?php else: ?>
@@ -83,8 +79,9 @@ render_header('Admin Accounts', 'users');
         <td><?= badge('Admin') ?></td>
         <td><?= badge($u['status'] ?? 'Active') ?></td>
         <td class="row-actions">
-          <a class="btn sm ghost" href="<?= h(page_url('users', ['edit' => $u['id']])) ?>">Edit</a>
-          <a class="btn sm ghost" href="<?= h(page_url('users', ['edit' => $u['id'], 'reset' => 1])) ?>">Reset Password</a>
+          <?php $adminFill = ['id' => $u['id'], 'display_name' => $u['name'] ?? '', 'display_email' => $u['email'] ?? '', 'status' => $u['status'] ?? 'Active', 'password' => '', 'password_confirm' => '']; ?>
+          <button class="btn sm ghost" <?= modal_open_attrs('user-modal', $adminFill, ['reset' => 1, 'mode' => 'edit', 'mode-only' => 'edit', 'action-value' => 'update', 'title' => 'Edit Admin Account', 'submit-label' => 'Save Changes']) ?>>Edit</button>
+          <button class="btn sm ghost" <?= modal_open_attrs('user-modal', $adminFill, ['reset' => 1, 'mode' => 'reset', 'mode-only' => 'edit', 'action-value' => 'update', 'title' => 'Reset Admin Password', 'submit-label' => 'Reset Password', 'focus' => 'admin-new-password']) ?>>Reset Password</button>
           <form method="post" action="<?= h(page_url('users')) ?>" onsubmit="return confirm('Delete this admin account?')">
             <?= csrf_field() ?>
             <input type="hidden" name="action" value="delete">
@@ -99,39 +96,37 @@ render_header('Admin Accounts', 'users');
 <?php endif; ?>
 </div>
 
-<div class="modal-backdrop" id="user-modal" <?= $editing || is_post() ? '' : 'hidden' ?>>
+<div class="modal-backdrop" id="user-modal" hidden>
   <div class="modal">
-    <header><h3><?= $editing ? 'Edit Admin Account' : 'Register Admin' ?></h3><button class="btn ghost sm" type="button" data-close-modal="user-modal">✕</button></header>
+    <header><h3>Register Admin</h3><button class="btn ghost sm" type="button" data-close-modal="user-modal">✕</button></header>
     <form method="post" action="<?= h(page_url('users')) ?>">
-      <?= csrf_field() ?><input type="hidden" name="action" value="<?= $editing ? 'update' : 'create' ?>">
-      <?php if ($editing): ?><input type="hidden" name="id" value="<?= h($editing['id']) ?>"><?php endif; ?>
+      <?= csrf_field() ?><input type="hidden" name="action" value="create">
+      <input type="hidden" name="id" value="">
       <div class="body"><div class="form-grid">
-        <?php if (!$editing): ?>
+        <div data-mode-only="create" data-mode-display="contents" style="display:contents">
           <label class="field">Full name <input name="name" required></label>
           <label class="field">Username <input name="username"></label>
           <label class="field">Email <input name="email" type="email" required></label>
           <label class="field">Password <input name="password" type="password" minlength="6" required></label>
-        <?php else: ?>
-          <label class="field">Name <input value="<?= h($editing['name']) ?>" disabled></label>
-          <label class="field">Email <input value="<?= h($editing['email']) ?>" disabled></label>
+        </div>
+        <div data-mode-only="edit" data-mode-display="contents" hidden style="display:none">
+          <label class="field">Name <input name="display_name" disabled></label>
+          <label class="field">Email <input name="display_email" disabled></label>
           <div class="field full" style="margin-top:4px;color:var(--text-muted);font-size:12px">Reset password (optional) — leave blank to keep the current password.</div>
           <label class="field">New password <input name="password" id="admin-new-password" type="password" minlength="6" autocomplete="new-password" placeholder="Enter new password"></label>
           <label class="field">Confirm new password <input name="password_confirm" type="password" minlength="6" autocomplete="new-password" placeholder="Re-enter new password"></label>
-        <?php endif; ?>
+        </div>
         <label class="field">Status
           <select name="status">
-            <?php foreach (['Active', 'Inactive'] as $s): ?><option <?= (($editing['status'] ?? 'Active') === $s) ? 'selected' : '' ?>><?= $s ?></option><?php endforeach; ?>
+            <?php foreach (['Active', 'Inactive'] as $s): ?><option <?= $s === 'Active' ? 'selected' : '' ?>><?= $s ?></option><?php endforeach; ?>
           </select>
         </label>
       </div></div>
       <footer>
         <button class="btn ghost" type="button" data-close-modal="user-modal">Cancel</button>
-        <button class="btn primary" type="submit"><?= $editing ? (get_param('reset') ? 'Reset Password' : 'Save Changes') : 'Create Admin Account' ?></button>
+        <button class="btn primary" type="submit">Create Admin Account</button>
       </footer>
     </form>
   </div>
 </div>
-<?php if ($editing && get_param('reset')): ?>
-<script>document.addEventListener('DOMContentLoaded', function(){ var el = document.getElementById('admin-new-password'); if (el) el.focus(); });</script>
-<?php endif; ?>
 <?php render_footer(); ?>

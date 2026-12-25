@@ -76,7 +76,8 @@ if (is_post()) {
         flash('success', 'Leave request submitted.');
         redirect('leaves');
     } catch (Throwable $e) {
-        $error = $e->getMessage();
+        flash('error', $e->getMessage());
+        redirect('leaves');
     }
 }
 
@@ -114,11 +115,9 @@ render_header('Leaves', 'leaves.php');
   <div><h1>Leaves</h1><div class="sub"><?= is_admin() ? 'Review and approve employee leave requests' : 'Apply for leave and track your requests' ?></div></div>
   <div class="actions">
     <button class="btn ghost" data-refresh>↻ Refresh</button>
-    <button class="btn primary" type="button" onclick="openModal('leave-modal')">+ Apply Leave</button>
+    <button class="btn primary" <?= modal_open_attrs('leave-modal', [], ['reset' => 1, 'title' => 'Apply for Leave', 'submit-label' => 'Submit Request']) ?>>+ Apply Leave</button>
   </div>
 </div>
-
-<?php if ($error): ?><div class="alert error"><?= h($error) ?></div><?php endif; ?>
 
 <form class="search-bar" method="get" action="<?= h(page_url('leaves')) ?>">
   <input type="search" name="q" list="leaves-suggestions" autocomplete="off" placeholder="Search employee, type, reason..." value="<?= h(get_param('q', '')) ?>">
@@ -176,7 +175,7 @@ render_header('Leaves', 'leaves.php');
 <?php endif; ?>
 </div>
 
-<div class="modal-backdrop" id="leave-modal" <?= get_param('new') === '1' || is_post() ? '' : 'hidden' ?>>
+<div class="modal-backdrop" id="leave-modal" hidden>
   <div class="modal">
     <header><h3>Apply for Leave</h3><button class="btn ghost sm" type="button" data-close-modal="leave-modal">✕</button></header>
     <form method="post" action="<?= h(page_url('leaves')) ?>">

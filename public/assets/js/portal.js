@@ -101,6 +101,59 @@
     if (e.key === 'Escape') document.querySelectorAll('.modal-backdrop').forEach(b => b.hidden = true);
   });
 
+  // Open modals from buttons without changing the URL (clean routes, no ?new=1 / ?edit=).
+  document.querySelectorAll('[data-open-modal]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const id = btn.dataset.openModal;
+      const modal = document.getElementById(id);
+      if (!modal) return;
+      const form = modal.querySelector('form');
+      if (form) {
+        if (btn.dataset.reset === '1') form.reset();
+        if (btn.dataset.fill) {
+          let fill = {};
+          try { fill = JSON.parse(btn.dataset.fill); } catch (_) {}
+          Object.entries(fill).forEach(([name, value]) => {
+            if (name.startsWith('_')) {
+              const textEl = document.getElementById(name);
+              if (textEl) textEl.textContent = value == null ? '' : String(value);
+              return;
+            }
+            const fields = form.querySelectorAll('[name="' + name + '"]');
+            fields.forEach(field => {
+              if (field.type === 'checkbox' || field.type === 'radio') {
+                field.checked = value === true || String(value) === String(field.value);
+              } else {
+                field.value = value == null ? '' : String(value);
+              }
+            });
+          });
+        }
+        if (btn.dataset.actionValue) {
+          const action = form.querySelector('input[name="action"]');
+          if (action) action.value = btn.dataset.actionValue;
+        }
+      }
+      const mode = btn.dataset.modeOnly || (btn.dataset.mode === 'edit' || btn.dataset.mode === 'reset' ? 'edit' : 'create');
+      modal.querySelectorAll('[data-mode-only]').forEach(el => {
+        const visible = el.dataset.modeOnly.split(' ').includes(mode);
+        el.hidden = !visible;
+        el.style.display = visible ? (el.dataset.modeDisplay || '') : 'none';
+        el.querySelectorAll('input,select,textarea').forEach(c => { c.disabled = !visible; });
+      });
+      const heading = modal.querySelector('header h3');
+      if (heading && btn.dataset.title) heading.textContent = btn.dataset.title;
+      const submit = form && form.querySelector('footer [type="submit"]');
+      if (submit && btn.dataset.submitLabel) submit.textContent = btn.dataset.submitLabel;
+      openModal(id);
+      if (btn.dataset.focus) {
+        const key = btn.dataset.focus;
+        const target = document.getElementById(key) || (form && form.querySelector('[name="' + key + '"]'));
+        if (target) setTimeout(() => target.focus(), 30);
+      }
+    });
+  });
+
   // Card tilt (subtle, matching landing 3D tilt)
   document.querySelectorAll('.card.tilt').forEach(card => {
     card.addEventListener('mousemove', e => {

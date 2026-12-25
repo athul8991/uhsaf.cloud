@@ -41,11 +41,11 @@ render_header('Dashboard', 'dashboard.php');
   <div class="actions">
     <button class="btn ghost" data-refresh>↻ Refresh</button>
     <?php if (is_admin()): ?>
-      <a class="btn primary" href="<?= h(page_url('tasks', ['new' => 1])) ?>">+ Assign Task</a>
-      <a class="btn" href="<?= h(page_url('employees', ['new' => 1])) ?>">+ Employee</a>
+      <a class="btn primary" href="<?= h(page_url('tasks')) ?>">+ Assign Task</a>
+      <a class="btn" href="<?= h(page_url('employees')) ?>">+ Employee</a>
     <?php else: ?>
-      <a class="btn primary" href="<?= h(page_url('leaves', ['new' => 1])) ?>">+ Apply Leave</a>
-      <a class="btn" href="<?= h(page_url('attendance', ['checkin' => 1])) ?>">◷ Check In</a>
+      <a class="btn primary" href="<?= h(page_url('leaves')) ?>">+ Apply Leave</a>
+      <a class="btn" href="<?= h(page_url('attendance')) ?>">◷ Check In</a>
     <?php endif; ?>
   </div>
 </div>
@@ -119,7 +119,7 @@ render_header('Dashboard', 'dashboard.php');
   <section class="card">
     <h2><span class="accent"></span>Quick Actions</h2>
     <div class="chips">
-      <a class="btn sm ghost" href="<?= h(page_url('tasks', ['new' => 1])) ?>">+ Assign Task</a>
+      <a class="btn sm ghost" href="<?= h(page_url('tasks')) ?>">+ Assign Task</a>
       <a class="btn sm ghost" href="<?= h(page_url('leaves')) ?>">☘ Review Leaves</a>
       <a class="btn sm ghost" href="<?= h(page_url('attendance')) ?>">◷ Attendance</a>
       <a class="btn sm ghost" href="<?= h(page_url('visits')) ?>">◈ School Visits</a>

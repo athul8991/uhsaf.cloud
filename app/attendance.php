@@ -76,7 +76,8 @@ if (is_post()) {
         }
         redirect('attendance');
     } catch (Throwable $e) {
-        $error = $e->getMessage();
+        flash('error', $e->getMessage());
+        redirect('attendance');
     }
 }
 
@@ -227,11 +228,9 @@ render_header('Attendance', 'attendance');
   <div><h1>Attendance</h1><div class="sub">Today's attendance & leaves - <?= $checkedInToday ?> present / <?= $onLeaveToday ?> on leave</div></div>
   <div class="actions">
     <button class="btn ghost" data-refresh>↻ Refresh/button>
-    <button class="btn primary" type="button" onclick="openModal('att-modal')">Check In / Out</button>
+    <button class="btn primary" <?= modal_open_attrs('att-modal', [], ['reset' => 1, 'title' => 'Check In / Check Out']) ?>>Check In / Out</button>
   </div>
 </div>
-
-<?php if ($error): ?><div class="alert error"><?= h($error) ?></div><?php endif; ?>
 
 <form class="search-bar" method="get" action="<?= h(page_url('attendance')) ?>">
   <input type="search" name="q" list="attendance-suggestions" autocomplete="off" placeholder="Search employee name, ID, status..." value="<?= h(get_param('q', '')) ?>">
@@ -286,7 +285,7 @@ render_header('Attendance', 'attendance');
 <?php endif; ?>
 </div>
 
-<div class="modal-backdrop" id="att-modal" <?= get_param('checkin') === '1' || is_post() ? '' : 'hidden' ?>>
+<div class="modal-backdrop" id="att-modal" hidden>
   <div class="modal">
     <header><h3>Check In / Check Out</h3><button class="btn ghost sm" type="button" data-close-modal="att-modal">X</button></header>
     <form method="post" action="<?= h(page_url('attendance')) ?>">

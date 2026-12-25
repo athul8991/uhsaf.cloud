@@ -225,6 +225,20 @@ function notify_employee_row($employeeRecordId, string $title, string $body, $em
     }
 }
 
+/** Build attributes for a button that opens a modal client-side (no query params). */
+function modal_open_attrs(string $modalId, array $fill = [], array $opts = []): string
+{
+    $attrs = ['type="button"', 'data-open-modal="' . h($modalId) . '"'];
+    if ($fill) {
+        $attrs[] = 'data-fill="' . h(json_encode($fill, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE)) . '"';
+    }
+    foreach (['mode', 'mode-only', 'action-value', 'title', 'submit-label', 'focus'] as $key) {
+        if (isset($opts[$key])) $attrs[] = 'data-' . $key . '="' . h((string) $opts[$key]) . '"';
+    }
+    if (!empty($opts['reset'])) $attrs[] = 'data-reset="1"';
+    return implode(' ', $attrs);
+}
+
 /** Notify admins (single notification row visible to admin dashboard; employees won't match it). */
 function notify_admins(string $title, string $body): void
 {

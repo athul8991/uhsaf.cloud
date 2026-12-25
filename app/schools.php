@@ -74,9 +74,13 @@ if (is_post() && is_super()) {
             else { noco()->create('schools', $data); flash('success', 'School saved.'); }
         }
         redirect('schools');
-    } catch (Throwable $e) { $error = $e->getMessage(); }
+    } catch (Throwable $e) {
+        flash('error', $e->getMessage());
+        redirect('schools');
+    }
 } elseif (is_post()) {
-    $error = 'Only Super Admin can edit schools.';
+    flash('error', 'Only Super Admin can edit schools.');
+    redirect('schools');
 }
 
 // index school master records by code/name
@@ -145,15 +149,6 @@ if ($q !== '') {
         str_contains(strtolower((string) ($s['_employee_label'] ?? '')), $q)
     ));
 }
-$editing = null;
-$editKey = (string) get_param('edit', '');
-if (is_super() && $editKey !== '') {
-    foreach ($rows as $r) {
-        $key = strtolower((string)($r['school_code'] ?? '') !== '' ? 'code:' . (string)$r['school_code'] : 'name:' . (string)$r['school_name']);
-        if ($key === strtolower($editKey) || (string)($r['id'] ?? '') === $editKey) { $editing = $r; break; }
-    }
-}
-
 render_header('Schools', 'schools');
 ?>
 <div class="page-head">
@@ -162,7 +157,6 @@ render_header('Schools', 'schools');
     <button class="btn ghost" data-refresh>↻ Refresh</button>
   </div>
 </div>
-<?php if ($error): ?><div class="alert error"><?= h($error) ?></div><?php endif; ?>
 
 <form class="search-bar" method="get" action="<?= h(page_url('schools')) ?>">
   <input type="search" name="q" list="schools-suggestions" autocomplete="off" placeholder="Search school, code, city/area, employee..." value="<?= h(get_param('q', '')) ?>">
@@ -204,7 +198,14 @@ render_header('Schools', 'schools');
             data-fav3="<?= h($s['favourite_date_3'] ?? '') ?>"
           >View</button>
           <?php if (is_super()): ?>
-            <a class="btn sm ghost" href="<?= h(page_url('schools', ['edit' => $rowKey])) ?>">Edit</a>
+            <button class="btn sm ghost" <?= modal_open_attrs('school-modal', [
+                'id' => $s['id'] ?? '', 'school_name' => $s['school_name'] ?? '', 'school_code' => $s['school_code'] ?? '',
+                'city' => $s['city'] ?? '', 'area' => $s['area'] ?? '', 'status' => $s['status'] ?? 'Active',
+                'coordinator_name' => $s['coordinator_name'] ?? '', 'coordinator_number' => $s['coordinator_number'] ?? '',
+                'coordinator_designation' => $s['coordinator_designation'] ?? '', 'employee_id' => $s['employee_id'] ?? '',
+                'favourite_date_1' => $s['favourite_date_1'] ?? '', 'favourite_date_2' => $s['favourite_date_2'] ?? '',
+                'favourite_date_3' => $s['favourite_date_3'] ?? '',
+            ], ['reset' => 1, 'title' => 'Edit School']) ?>>Edit</button>
           <?php endif; ?>
         </td>
       </tr>
@@ -237,38 +238,38 @@ render_header('Schools', 'schools');
 </div>
 
 <?php if (is_super()): ?>
-<div class="modal-backdrop" id="school-modal" <?= $editing ? '' : 'hidden' ?>>
+<div class="modal-backdrop" id="school-modal" hidden>
   <div class="modal">
     <header><h3>Edit School</h3><button class="btn ghost sm" type="button" data-close-modal="school-modal">X</button></header>
     <form method="post" action="<?= h(page_url('schools')) ?>">
       <?= csrf_field() ?><input type="hidden" name="action" value="save">
-      <?php if ($editing && !empty($editing['id'])): ?><input type="hidden" name="id" value="<?= h($editing['id']) ?>"><?php endif; ?>
+      <input type="hidden" name="id" value="">
       <div class="body"><div class="form-grid">
-        <label class="field">School name <input name="school_name" required value="<?= h($editing['school_name'] ?? '') ?>"></label>
-        <label class="field">School code <input name="school_code" value="<?= h($editing['school_code'] ?? '') ?>"></label>
-        <label class="field">City <input name="city" value="<?= h($editing['city'] ?? '') ?>"></label>
-        <label class="field">Area <input name="area" value="<?= h($editing['area'] ?? '') ?>"></label>
+        <label class="field">School name <input name="school_name" required value=""></label>
+        <label class="field">School code <input name="school_code" value=""></label>
+        <label class="field">City <input name="city" value=""></label>
+        <label class="field">Area <input name="area" value=""></label>
         <label class="field">Status
           <select name="status">
             <?php foreach (['Active', 'Inactive'] as $st): ?>
-              <option value="<?= h($st) ?>" <?= (($editing['status'] ?? 'Active') === $st) ? 'selected' : '' ?>><?= h($st) ?></option>
+              <option value="<?= h($st) ?>" <?= $st === 'Active' ? 'selected' : '' ?>><?= h($st) ?></option>
             <?php endforeach; ?>
           </select>
         </label>
-        <label class="field">Coordinator name <input name="coordinator_name" value="<?= h($editing['coordinator_name'] ?? '') ?>"></label>
-        <label class="field">Coordinator number <input name="coordinator_number" value="<?= h($editing['coordinator_number'] ?? '') ?>"></label>
-        <label class="field">Coordinator designation <input name="coordinator_designation" value="<?= h($editing['coordinator_designation'] ?? '') ?>"></label>
+        <label class="field">Coordinator name <input name="coordinator_name" value=""></label>
+        <label class="field">Coordinator number <input name="coordinator_number" value=""></label>
+        <label class="field">Coordinator designation <input name="coordinator_designation" value=""></label>
         <label class="field">Employee
           <select name="employee_id">
             <option value="">- Select employee -</option>
-            <?php foreach ($employees as $e): $code = (string) ($e['employee_id'] ?: $e['id']); $selected = ((string)($editing['employee_id'] ?? '') === $code) || ((string)($editing['employee_record_id'] ?? '') === (string)($e['id'] ?? '')); ?>
-              <option value="<?= h($code) ?>" <?= $selected ? 'selected' : '' ?>><?= h(($e['full_name'] ?? 'Unnamed') . ' (' . ($e['employee_id'] ?: $e['id']) . ')') ?></option>
+            <?php foreach ($employees as $e): $code = (string) ($e['employee_id'] ?: $e['id']); ?>
+              <option value="<?= h($code) ?>"><?= h(($e['full_name'] ?? 'Unnamed') . ' (' . ($e['employee_id'] ?: $e['id']) . ')') ?></option>
             <?php endforeach; ?>
           </select>
         </label>
-        <label class="field">Favourable date 1 <input name="favourite_date_1" value="<?= h($editing['favourite_date_1'] ?? '') ?>"></label>
-        <label class="field">Favourable date 2 <input name="favourite_date_2" value="<?= h($editing['favourite_date_2'] ?? '') ?>"></label>
-        <label class="field">Favourable date 3 <input name="favourite_date_3" value="<?= h($editing['favourite_date_3'] ?? '') ?>"></label>
+        <label class="field">Favourable date 1 <input name="favourite_date_1" value=""></label>
+        <label class="field">Favourable date 2 <input name="favourite_date_2" value=""></label>
+        <label class="field">Favourable date 3 <input name="favourite_date_3" value=""></label>
       </div></div>
       <footer>
         <button class="btn ghost" type="button" data-close-modal="school-modal">Cancel</button>

@@ -37,14 +37,13 @@ if (is_post()) {
             flash('success', 'Event item saved.');
         }
         redirect('our-events');
-    } catch (Throwable $e) { $error = $e->getMessage(); }
+    } catch (Throwable $e) {
+        flash('error', $e->getMessage());
+        redirect('our-events');
+    }
 }
 
 $rows = safe_list('our_events');
-$editing = null;
-if (get_param('edit')) {
-    foreach ($rows as $r) if ((string) $r['id'] === (string) get_param('edit')) { $editing = $r; break; }
-}
 
 render_header('Event - Items', 'our-events');
 ?>
@@ -52,10 +51,9 @@ render_header('Event - Items', 'our-events');
   <div><h1>Our Events</h1><div class="sub">Event master list (used in Student Registration)</div></div>
   <div class="actions">
     <button class="btn ghost" data-refresh>Refresh</button>
-    <button class="btn primary" type="button" onclick="openModal('ourevent-modal')">+ Add Event Item</button>
+    <button class="btn primary" <?= modal_open_attrs('ourevent-modal', [], ['reset' => 1, 'title' => 'Add Event Item', 'submit-label' => 'Save']) ?>>+ Add Event Item</button>
   </div>
 </div>
-<?php if ($error): ?><div class="alert error"><?= h($error) ?></div><?php endif; ?>
 
 <div class="table-wrap">
 <?php if (!$rows): ?><div class="empty"><span class="em-ico">*</span>No event items saved yet.</div><?php else: ?>
@@ -76,7 +74,9 @@ render_header('Event - Items', 'our-events');
             <input type="hidden" name="status" value="<?= (($r['status'] ?? 'Active') === 'Active') ? 'Inactive' : 'Active' ?>">
             <button class="btn sm ghost" type="submit"><?= (($r['status'] ?? 'Active') === 'Active') ? 'Set Inactive' : 'Set Active' ?></button>
           </form>
-          <a class="btn sm ghost" href="<?= h(page_url('our-events', ['edit' => $r['id']])) ?>">Edit</a>
+          <button class="btn sm ghost" <?= modal_open_attrs('ourevent-modal', [
+              'id' => $r['id'], 'event_name' => $r['event_name'] ?? '', 'status' => $r['status'] ?? 'Active',
+          ], ['reset' => 1, 'mode' => 'edit', 'title' => 'Edit Event Item', 'submit-label' => 'Save']) ?>>Edit</button>
           <?php if (is_super()): ?>
             <form method="post" action="<?= h(page_url('our-events')) ?>" onsubmit="return confirm('Delete this event item?')">
               <?= csrf_field() ?><input type="hidden" name="action" value="delete"><input type="hidden" name="id" value="<?= h($r['id']) ?>">
@@ -91,18 +91,18 @@ render_header('Event - Items', 'our-events');
 <?php endif; ?>
 </div>
 
-<div class="modal-backdrop" id="ourevent-modal" <?= $editing || is_post() ? '' : 'hidden' ?>>
+<div class="modal-backdrop" id="ourevent-modal" hidden>
   <div class="modal">
-    <header><h3><?= $editing ? 'Edit Event Item' : 'Add Event Item' ?></h3><button class="btn ghost sm" type="button" data-close-modal="ourevent-modal">X</button></header>
+    <header><h3>Add Event Item</h3><button class="btn ghost sm" type="button" data-close-modal="ourevent-modal">X</button></header>
     <form method="post" action="<?= h(page_url('our-events')) ?>">
       <?= csrf_field() ?><input type="hidden" name="action" value="save">
-      <?php if ($editing): ?><input type="hidden" name="id" value="<?= h($editing['id']) ?>"><?php endif; ?>
+      <input type="hidden" name="id" value="">
       <div class="body"><div class="form-grid">
-        <label class="field full">Event name <input name="event_name" required value="<?= h($editing['event_name'] ?? '') ?>" placeholder="e.g. Drawing"></label>
+        <label class="field full">Event name <input name="event_name" required value="" placeholder="e.g. Drawing"></label>
         <label class="field">Status
           <select name="status">
             <?php foreach (['Active','Inactive'] as $s): ?>
-              <option value="<?= h($s) ?>" <?= (($editing['status'] ?? 'Active') === $s) ? 'selected' : '' ?>><?= h($s) ?></option>
+              <option value="<?= h($s) ?>" <?= $s === 'Active' ? 'selected' : '' ?>><?= h($s) ?></option>
             <?php endforeach; ?>
           </select>
         </label>

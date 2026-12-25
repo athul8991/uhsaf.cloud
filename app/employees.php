@@ -97,7 +97,10 @@ if (is_post()) {
             }
         }
         redirect('employees');
-    } catch (Throwable $e) { $error = $e->getMessage(); }
+    } catch (Throwable $e) {
+        flash('error', $e->getMessage());
+        redirect('employees');
+    }
 }
 
 $rows = safe_list('employees');
@@ -149,27 +152,15 @@ if ($q !== '') {
         str_contains(strtolower((string) ($e['status'] ?? '')), $q)
     ));
 }
-$editing = null;
-$editingUser = null;
-if (get_param('edit')) {
-    foreach (safe_list('employees') as $r) if ((string) $r['id'] === (string) get_param('edit')) { $editing = $r; break; }
-    if ($editing) {
-        foreach (store()->list('users') as $u) {
-            if ((string) ($u['employee_id'] ?? '') === (string) $editing['id']) { $editingUser = $u; break; }
-        }
-    }
-}
-
 render_header('Employees', 'employees');
 ?>
 <div class="page-head">
   <div><h1>Employees</h1><div class="sub"><?= count($rows) ?> employee records</div></div>
   <div class="actions">
     <button class="btn ghost" data-refresh>Refresh</button>
-    <button class="btn primary" type="button" onclick="openModal('emp-modal')">+ Add Employee</button>
+    <button class="btn primary" <?= modal_open_attrs('emp-modal', [], ['reset' => 1, 'title' => 'Add Employee', 'submit-label' => 'Save Employee']) ?>>+ Add Employee</button>
   </div>
 </div>
-<?php if ($error): ?><div class="alert error"><?= h($error) ?></div><?php endif; ?>
 
 <div class="stats">
 <?php foreach ($empStats as $s): ?>
@@ -201,8 +192,14 @@ render_header('Employees', 'employees');
         <td><?= h(fmt_date($e['joining_date'] ?? null)) ?></td>
         <td><?= badge($e['status'] ?? 'Active') ?></td>
         <td class="row-actions">
-          <a class="btn sm ghost" href="<?= h(page_url('employees', ['edit' => $e['id']])) ?>">Edit</a>
-          <a class="btn sm ghost" href="<?= h(page_url('employees', ['edit' => $e['id'], 'reset' => 1])) ?>">Reset Password</a>
+          <?php $empFill = [
+              'id' => $e['id'], 'full_name' => $e['full_name'] ?? '', 'employee_id' => $e['employee_id'] ?? '',
+              'email' => $e['email'] ?? '', 'phone' => $e['phone'] ?? '',
+              'joining_date' => substr((string) ($e['joining_date'] ?? ''), 0, 10),
+              'status' => $e['status'] ?? 'Active', 'username' => '', 'password' => '', 'password_confirm' => '',
+          ]; ?>
+          <button class="btn sm ghost" <?= modal_open_attrs('emp-modal', $empFill, ['reset' => 1, 'mode' => 'edit', 'title' => 'Edit Employee', 'submit-label' => 'Save Employee']) ?>>Edit</button>
+          <button class="btn sm ghost" <?= modal_open_attrs('emp-modal', $empFill, ['reset' => 1, 'mode' => 'reset', 'title' => 'Reset Employee Password', 'submit-label' => 'Reset Password', 'focus' => 'emp-new-password']) ?>>Reset Password</button>
           <?php if (is_super()): ?>
             <form method="post" action="<?= h(page_url('employees')) ?>" onsubmit="return confirm('Delete this employee?')">
               <?= csrf_field() ?><input type="hidden" name="action" value="delete"><input type="hidden" name="id" value="<?= h($e['id']) ?>">
@@ -217,36 +214,33 @@ render_header('Employees', 'employees');
 <?php endif; ?>
 </div>
 
-<div class="modal-backdrop" id="emp-modal" <?= $editing || get_param('new') === '1' || is_post() ? '' : 'hidden' ?>>
+<div class="modal-backdrop" id="emp-modal" hidden>
   <div class="modal">
-    <header><h3><?= $editing ? 'Edit Employee' : 'Add Employee' ?></h3><button class="btn ghost sm" type="button" data-close-modal="emp-modal">X</button></header>
+    <header><h3>Add Employee</h3><button class="btn ghost sm" type="button" data-close-modal="emp-modal">X</button></header>
     <form method="post" action="<?= h(page_url('employees')) ?>">
       <?= csrf_field() ?><input type="hidden" name="action" value="save">
-      <?php if ($editing): ?><input type="hidden" name="id" value="<?= h($editing['id']) ?>"><?php endif; ?>
+      <input type="hidden" name="id" value="">
       <div class="body"><div class="form-grid">
-        <label class="field">Full name <input name="full_name" required value="<?= h($editing['full_name'] ?? '') ?>"></label>
-        <label class="field">Employee ID <input name="employee_id" placeholder="UHSAF001" value="<?= h($editing['employee_id'] ?? '') ?>"></label>
-        <label class="field">Email <input name="email" type="email" value="<?= h($editing['email'] ?? '') ?>"></label>
-        <label class="field">Phone <input name="phone" value="<?= h($editing['phone'] ?? '') ?>"></label>
-        <label class="field">Joining date <input name="joining_date" type="date" value="<?= h(substr((string) ($editing['joining_date'] ?? ''), 0, 10)) ?>"></label>
+        <label class="field">Full name <input name="full_name" required value=""></label>
+        <label class="field">Employee ID <input name="employee_id" placeholder="UHSAF001" value=""></label>
+        <label class="field">Email <input name="email" type="email" value=""></label>
+        <label class="field">Phone <input name="phone" value=""></label>
+        <label class="field">Joining date <input name="joining_date" type="date" value=""></label>
         <label class="field">Status <select name="status">
           <?php foreach (['Active', 'Inactive', 'On Leave'] as $s): ?>
-            <option <?= (($editing['status'] ?? 'Active') === $s) ? 'selected' : '' ?>><?= $s ?></option>
+            <option <?= $s === 'Active' ? 'selected' : '' ?>><?= $s ?></option>
           <?php endforeach; ?>
         </select></label>
         <div class="field full" style="margin-top:4px;color:var(--text-muted);font-size:12px">Employee login / reset password (optional). Enter a new password to create or reset the portal login for this employee; leave blank to keep the current password.</div>
-        <label class="field">Login username <input name="username" value="<?= h($editingUser['username'] ?? '') ?>" placeholder="optional"></label>
-        <label class="field">New portal password <input name="password" id="emp-new-password" type="password" minlength="6" autocomplete="new-password" placeholder="<?= $editingUser ? 'Leave blank to keep current' : 'Set employee password' ?>"></label>
+        <label class="field">Login username <input name="username" value="" placeholder="optional"></label>
+        <label class="field">New portal password <input name="password" id="emp-new-password" type="password" minlength="6" autocomplete="new-password" placeholder="Set or reset employee password"></label>
         <label class="field">Confirm new password <input name="password_confirm" type="password" minlength="6" autocomplete="new-password" placeholder="Re-enter new password"></label>
       </div></div>
       <footer>
         <button class="btn ghost" type="button" data-close-modal="emp-modal">Cancel</button>
-        <button class="btn primary" type="submit"><?= $editing && get_param('reset') ? 'Reset Password' : 'Save Employee' ?></button>
+        <button class="btn primary" type="submit">Save Employee</button>
       </footer>
     </form>
   </div>
 </div>
-<?php if ($editing && get_param('reset')): ?>
-<script>document.addEventListener('DOMContentLoaded', function(){ var el = document.getElementById('emp-new-password'); if (el) el.focus(); });</script>
-<?php endif; ?>
 <?php render_footer(); ?>

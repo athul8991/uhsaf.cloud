@@ -59,7 +59,10 @@ if (is_post()) {
             flash('success', 'Event deleted.');
             redirect('events');
         }
-    } catch (Throwable $e) { $error = $e->getMessage(); }
+    } catch (Throwable $e) {
+        flash('error', $e->getMessage());
+        redirect('events');
+    }
 }
 
 $rows = safe_list('events');
@@ -98,15 +101,6 @@ foreach ($rows as &$r) {
 }
 unset($r);
 
-$editing = null;
-$feedbackFor = null;
-if (get_param('edit')) {
-    foreach ($rows as $r) if ((string) $r['id'] === (string) get_param('edit')) { $editing = $r; break; }
-}
-if (get_param('feedback')) {
-    foreach ($rows as $r) if ((string) $r['id'] === (string) get_param('feedback')) { $feedbackFor = $r; break; }
-}
-
 // Event host options come from visited schools.
 $visitedSchools = [];
 foreach (safe_list('visits') as $v) {
@@ -114,19 +108,16 @@ foreach (safe_list('visits') as $v) {
     if ($name !== '' && !in_array($name, $visitedSchools, true)) $visitedSchools[] = $name;
 }
 sort($visitedSchools, SORT_NATURAL | SORT_FLAG_CASE);
-$currentHost = trim((string) ($editing['host_name'] ?? ''));
-if ($currentHost !== '' && !in_array($currentHost, $visitedSchools, true)) $visitedSchools[] = $currentHost;
 
 render_header('Events', 'events');
 ?>
 <div class="page-head">
   <div><h1>Events</h1><div class="sub">Event schedule - Admin &amp; Super Admin</div></div>
   <div class="actions">
-    <button class="btn ghost" data-refresh>↻ Refresh</button><div class="actions">
-    <button class="btn primary" type="button" onclick="openModal('event-modal')">+ Schedule Event</button>
+    <button class="btn ghost" data-refresh>↻ Refresh</button>
+    <button class="btn primary" <?= modal_open_attrs('event-modal', [], ['reset' => 1, 'title' => 'Schedule Event', 'submit-label' => 'Create Event']) ?>>+ Schedule Event</button>
   </div>
 </div>
-<?php if ($error): ?><div class="alert error"><?= h($error) ?></div><?php endif; ?>
 
 <div class="stats">
 <?php foreach ($eventStats as $s): ?>
@@ -159,8 +150,17 @@ render_header('Events', 'events');
           <?php endif; ?>
         </td>
         <td class="row-actions">
-          <a class="btn sm ghost" href="<?= h(page_url('events', ['feedback' => $r['id']])) ?>">Feedback</a>
-          <a class="btn sm ghost" href="<?= h(page_url('events', ['edit' => $r['id']])) ?>">Edit</a>
+          <button class="btn sm ghost" <?= modal_open_attrs('feedback-modal', [
+              'id' => $r['id'], 'feedback' => $r['feedback'] ?? '',
+              '_feedback_event' => trim(($r['event_name'] ?? '') . ' - ' . fmt_date($r['event_date'] ?? null) . ' ' . fmt_time($r['event_time'] ?? null)),
+          ], ['reset' => 1, 'title' => 'Event Feedback']) ?>>Feedback</button>
+          <button class="btn sm ghost" <?= modal_open_attrs('event-modal', [
+              'id' => $r['id'], 'event_name' => $r['event_name'] ?? '',
+              'event_date' => substr((string) ($r['event_date'] ?? ''), 0, 10),
+              'event_time' => substr((string) ($r['event_time'] ?? ''), 0, 5),
+              'location' => $r['location'] ?? '', 'host_name' => $r['host_name'] ?? '',
+              'employee_id' => $r['employee_id'] ?? '',
+          ], ['reset' => 1, 'mode' => 'edit', 'title' => 'Edit Event', 'submit-label' => 'Save Changes']) ?>>Edit</button>
           <?php if (is_super()): ?>
             <form method="post" action="<?= h(page_url('events')) ?>" onsubmit="return confirm('Delete this event?')">
               <?= csrf_field() ?><input type="hidden" name="action" value="delete"><input type="hidden" name="id" value="<?= h($r['id']) ?>">
@@ -175,34 +175,30 @@ render_header('Events', 'events');
 <?php endif; ?>
 </div>
 
-<div class="modal-backdrop" id="event-modal" <?= $editing && !$feedbackFor ? '' : 'hidden' ?>>
+<div class="modal-backdrop" id="event-modal" hidden>
   <div class="modal">
-    <header><h3><?= $editing ? 'Edit Event' : 'Schedule Event' ?></h3><button class="btn ghost sm" type="button" data-close-modal="event-modal"></button></header>
+    <header><h3>Schedule Event</h3><button class="btn ghost sm" type="button" data-close-modal="event-modal">✕</button></header>
     <form method="post" action="<?= h(page_url('events')) ?>">
       <?= csrf_field() ?><input type="hidden" name="action" value="save">
-      <?php if ($editing): ?><input type="hidden" name="id" value="<?= h($editing['id']) ?>"><?php endif; ?>
+      <input type="hidden" name="id" value="">
       <div class="body"><div class="form-grid">
-        <label class="field full">Event name <input name="event_name" required value="<?= h($editing['event_name'] ?? '') ?>" placeholder="Event name"></label>
-        <label class="field">Date <input name="event_date" type="date" value="<?= h(substr((string) ($editing['event_date'] ?? ''), 0, 10)) ?>"></label>
-        <label class="field">Time <input name="event_time" type="time" value="<?= h(substr((string) ($editing['event_time'] ?? ''), 0, 5)) ?>"></label>
-        <label class="field">Event location <input name="location" value="<?= h($editing['location'] ?? '') ?>" placeholder="Location"></label>
+        <label class="field full">Event name <input name="event_name" required value="" placeholder="Event name"></label>
+        <label class="field">Date <input name="event_date" type="date" value=""></label>
+        <label class="field">Time <input name="event_time" type="time" value=""></label>
+        <label class="field">Event location <input name="location" value="" placeholder="Location"></label>
         <label class="field">Event host (visited schools)
           <select name="host_name" required>
             <option value="">- Select visited school -</option>
             <?php foreach ($visitedSchools as $school): ?>
-              <option value="<?= h($school) ?>" <?= (($editing['host_name'] ?? '') === $school) ? 'selected' : '' ?>><?= h($school) ?></option>
+              <option value="<?= h($school) ?>"><?= h($school) ?></option>
             <?php endforeach; ?>
           </select>
         </label>
         <label class="field full">Employee reference
-                    <select name="employee_id">
+          <select name="employee_id">
             <option value="">-- Select employee --</option>
             <?php foreach ($employees as $e): $code = (string) ($e['employee_id'] ?: $e['id']); ?>
-              <?php
-                $selected = ((string) ($editing['employee_id'] ?? '') === $code)
-                    || ((string) ($editing['employee_record_id'] ?? '') === (string) ($e['id'] ?? ''));
-              ?>
-              <option value="<?= h($code) ?>" <?= $selected ? 'selected' : '' ?>>
+              <option value="<?= h($code) ?>">
                 <?= h(($e['full_name'] ?? 'Unnamed') . ' (' . ($e['employee_id'] ?: $e['id']) . ')') ?>
               </option>
             <?php endforeach; ?>
@@ -211,25 +207,22 @@ render_header('Events', 'events');
       </div></div>
       <footer>
         <button class="btn ghost" type="button" data-close-modal="event-modal">Cancel</button>
-        <button class="btn primary" type="submit"><?= $editing ? 'Save Changes' : 'Create Event' ?></button>
+        <button class="btn primary" type="submit">Create Event</button>
       </footer>
     </form>
   </div>
 </div>
 
-<div class="modal-backdrop" id="feedback-modal" <?= $feedbackFor ? '' : 'hidden' ?>>
+<div class="modal-backdrop" id="feedback-modal" hidden>
   <div class="modal">
-    <header><h3>Event Feedback</h3><button class="btn ghost sm" type="button" data-close-modal="feedback-modal"></button></header>
+    <header><h3>Event Feedback</h3><button class="btn ghost sm" type="button" data-close-modal="feedback-modal">✕</button></header>
     <form method="post" action="<?= h(page_url('events')) ?>">
       <?= csrf_field() ?><input type="hidden" name="action" value="feedback">
-      <input type="hidden" name="id" value="<?= h($feedbackFor['id'] ?? '') ?>">
+      <input type="hidden" name="id" value="">
       <div class="body"><div class="form-grid">
-        <div class="field full" style="color:var(--text-muted);font-size:13px">
-          <strong style="color:var(--strong)"><?= h($feedbackFor['event_name'] ?? '') ?></strong>
-          <?= $feedbackFor ? ' - ' . h(fmt_date($feedbackFor['event_date'] ?? null)) . ' ' . h(fmt_time($feedbackFor['event_time'] ?? null)) : '' ?>
-        </div>
+        <div class="field full" id="_feedback_event" style="color:var(--text-muted);font-size:13px"></div>
         <label class="field full">Feedback
-          <textarea name="feedback" rows="5" placeholder="Add feedback from admin..."><?= h($feedbackFor['feedback'] ?? '') ?></textarea>
+          <textarea name="feedback" rows="5" placeholder="Add feedback from admin..."></textarea>
         </label>
       </div></div>
       <footer>

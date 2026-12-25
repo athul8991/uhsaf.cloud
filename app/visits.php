@@ -48,7 +48,10 @@ if (is_post()) {
         ]);
         flash('success', 'School visit saved.');
         redirect('visits');
-    } catch (Throwable $e) { $error = $e->getMessage(); }
+    } catch (Throwable $e) {
+        flash('error', $e->getMessage());
+        redirect('visits');
+    }
 }
 
 $filter = [];
@@ -85,10 +88,9 @@ render_header('School Visits', 'visits');
   <div><h1>School Visits</h1><div class="sub">Field visit reports - <?= count($rows) ?> shown</div></div>
   <div class="actions">
     <button class="btn ghost" data-refresh>↻ Refresh</button>
-    <button class="btn primary" type="button" onclick="openModal('visit-modal')">+ Add Visit</button>
+    <button class="btn primary" <?= modal_open_attrs('visit-modal', [], ['reset' => 1, 'title' => 'Add School Visit', 'submit-label' => 'Save Visit']) ?>>+ Add Visit</button>
   </div>
 </div>
-<?php if ($error): ?><div class="alert error"><?= h($error) ?></div><?php endif; ?>
 
 <div class="stats">
 <?php foreach ($visitStats as $s): ?>
@@ -128,7 +130,7 @@ render_header('School Visits', 'visits');
 <?php endif; ?>
 </div>
 
-<div class="modal-backdrop" id="visit-modal" <?= get_param('new') === '1' || is_post() ? '' : 'hidden' ?>>
+<div class="modal-backdrop" id="visit-modal" hidden>
   <div class="modal">
     <header><h3>Add School Visit</h3><button class="btn ghost sm" type="button" data-close-modal="visit-modal">X</button></header>
     <form method="post" action="<?= h(page_url('visits')) ?>">

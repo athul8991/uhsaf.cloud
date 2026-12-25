@@ -33,7 +33,8 @@ if (is_post()) {
         } else { throw new RuntimeException('Not authorized to send notifications.'); }
         redirect('notifications');
     } catch (Throwable $e) {
-        $error = $e->getMessage();
+        flash('error', $e->getMessage());
+        redirect('notifications');
     }
 }
 
@@ -46,10 +47,9 @@ render_header('Notifications', 'notifications.php');
   <div><h1>Notifications</h1><div class="sub"><?= $unread ?> unread · Shared with the UHSAF mobile app</div></div>
   <div class="actions">
     <button class="btn ghost" data-refresh>↻ Refresh</button>
-    <?php if (is_admin()): ?><button class="btn primary" type="button" onclick="openModal('notif-modal')">+ Send Notification</button><?php endif; ?>
+    <?php if (is_admin()): ?><button class="btn primary" <?= modal_open_attrs('notif-modal', [], ['reset' => 1, 'title' => 'Send Notification', 'submit-label' => 'Send']) ?>>+ Send Notification</button><?php endif; ?>
   </div>
 </div>
-<?php if ($error): ?><div class="alert error"><?= h($error) ?></div><?php endif; ?>
 
 <div class="card">
 <?php if (!$rows): ?><div class="empty"><span class="em-ico">✉</span>No notifications yet.</div><?php else: ?>
@@ -77,7 +77,7 @@ render_header('Notifications', 'notifications.php');
 </div>
 
 <?php if (is_admin()): ?>
-<div class="modal-backdrop" id="notif-modal" <?= is_post() ? '' : 'hidden' ?>>
+<div class="modal-backdrop" id="notif-modal" hidden>
   <div class="modal">
     <header><h3>Send Notification</h3><button class="btn ghost sm" type="button" data-close-modal="notif-modal">✕</button></header>
     <form method="post" action="<?= h(page_url('notifications')) ?>">
