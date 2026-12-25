@@ -1,13 +1,95 @@
 /* UHSAF portal interactions + animated ambient background */
 (function () {
   const html = document.documentElement;
-  const savedTheme = localStorage.getItem('uhsaf-theme') || 'dark';
+
+  // Modal dialogs
+  window.openModal = function (id) {
+    const el = document.getElementById(id);
+    if (el) {
+      // Escape the shell's stacking context so the backdrop covers the top bar too.
+      if (el.classList.contains('modal-backdrop') && el.parentNode !== document.body) {
+        document.body.appendChild(el);
+      }
+      el.hidden = false;
+    }
+  };
+  window.closeModal = function (id) {
+    const el = document.getElementById(id);
+    if (el) el.hidden = true;
+  };
+  document.querySelectorAll('[data-close-modal]').forEach(btn => {
+    btn.addEventListener('click', () => window.closeModal(btn.dataset.closeModal));
+  });
+  document.querySelectorAll('.modal-backdrop').forEach(bg => {
+    bg.addEventListener('click', e => { if (e.target === bg) bg.hidden = true; });
+  });
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape') document.querySelectorAll('.modal-backdrop').forEach(b => b.hidden = true);
+  });
+
+  // Open modals from buttons without changing the URL (clean routes, no ?new=1 / ?edit=).
+  document.querySelectorAll('[data-open-modal]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const id = btn.dataset.openModal;
+      const modal = document.getElementById(id);
+      if (!modal) return;
+      const form = modal.querySelector('form');
+      if (form) {
+        if (btn.dataset.reset === '1') form.reset();
+        if (btn.dataset.fill) {
+          let fill = {};
+          try { fill = JSON.parse(btn.dataset.fill); } catch (_) {}
+          Object.entries(fill).forEach(([name, value]) => {
+            if (name.startsWith('_')) {
+              const textEl = document.getElementById(name);
+              if (textEl) textEl.textContent = value == null ? '' : String(value);
+              return;
+            }
+            const fields = form.querySelectorAll('[name="' + name + '"]');
+            fields.forEach(field => {
+              if (field.type === 'checkbox' || field.type === 'radio') {
+                field.checked = value === true || String(value) === String(field.value);
+              } else {
+                field.value = value == null ? '' : String(value);
+              }
+            });
+          });
+        }
+        if (btn.dataset.actionValue) {
+          const action = form.querySelector('input[name="action"]');
+          if (action) action.value = btn.dataset.actionValue;
+        }
+      }
+      const mode = btn.dataset.modeOnly || (btn.dataset.mode === 'edit' || btn.dataset.mode === 'reset' ? 'edit' : 'create');
+      modal.querySelectorAll('[data-mode-only]').forEach(el => {
+        const visible = el.dataset.modeOnly.split(' ').includes(mode);
+        el.hidden = !visible;
+        el.style.display = visible ? (el.dataset.modeDisplay || '') : 'none';
+        el.querySelectorAll('input,select,textarea').forEach(c => { c.disabled = !visible; });
+      });
+      const heading = modal.querySelector('header h3');
+      if (heading && btn.dataset.title) heading.textContent = btn.dataset.title;
+      const submit = form && form.querySelector('footer [type="submit"]');
+      if (submit && btn.dataset.submitLabel) submit.textContent = btn.dataset.submitLabel;
+      window.openModal(id);
+      if (btn.dataset.focus) {
+        const key = btn.dataset.focus;
+        const target = document.getElementById(key) || (form && form.querySelector('[name="' + key + '"]'));
+        if (target) setTimeout(() => target.focus(), 30);
+      }
+    });
+  });
+
+  // Theme storage can be unavailable in private/restricted browsing.
+  let savedTheme = 'dark';
+  try { savedTheme = localStorage.getItem('uhsaf-theme') || 'dark'; } catch (_) {}
   html.setAttribute('data-theme', savedTheme);
 
   // Ambient particle network canvas
   const canvas = document.getElementById('ambient-canvas');
-  if (canvas && canvas.getContext) {
-    const ctx = canvas.getContext('2d');
+  let ctx = null;
+  try { if (canvas && canvas.getContext) ctx = canvas.getContext('2d'); } catch (_) {}
+  if (ctx) {
     let w, h, dots = [], mx = -999, my = -999;
     const resize = () => {
       w = canvas.width = window.innerWidth;
@@ -71,7 +153,7 @@
     btn.addEventListener('click', () => {
       const next = html.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
       html.setAttribute('data-theme', next);
-      localStorage.setItem('uhsaf-theme', next);
+      try { localStorage.setItem('uhsaf-theme', next); } catch (_) {}
       sync();
     });
   });
@@ -80,78 +162,6 @@
   const sidebar = document.getElementById('sidebar');
   document.querySelectorAll('[data-sidebar-toggle]').forEach(btn => {
     btn.addEventListener('click', () => sidebar && sidebar.classList.toggle('collapsed'));
-  });
-
-  // Modal dialogs
-  window.openModal = function (id) {
-    const el = document.getElementById(id);
-    if (el) el.hidden = false;
-  };
-  window.closeModal = function (id) {
-    const el = document.getElementById(id);
-    if (el) el.hidden = true;
-  };
-  document.querySelectorAll('[data-close-modal]').forEach(btn => {
-    btn.addEventListener('click', () => closeModal(btn.dataset.closeModal));
-  });
-  document.querySelectorAll('.modal-backdrop').forEach(bg => {
-    bg.addEventListener('click', e => { if (e.target === bg) bg.hidden = true; });
-  });
-  document.addEventListener('keydown', e => {
-    if (e.key === 'Escape') document.querySelectorAll('.modal-backdrop').forEach(b => b.hidden = true);
-  });
-
-  // Open modals from buttons without changing the URL (clean routes, no ?new=1 / ?edit=).
-  document.querySelectorAll('[data-open-modal]').forEach(btn => {
-    btn.addEventListener('click', () => {
-      const id = btn.dataset.openModal;
-      const modal = document.getElementById(id);
-      if (!modal) return;
-      const form = modal.querySelector('form');
-      if (form) {
-        if (btn.dataset.reset === '1') form.reset();
-        if (btn.dataset.fill) {
-          let fill = {};
-          try { fill = JSON.parse(btn.dataset.fill); } catch (_) {}
-          Object.entries(fill).forEach(([name, value]) => {
-            if (name.startsWith('_')) {
-              const textEl = document.getElementById(name);
-              if (textEl) textEl.textContent = value == null ? '' : String(value);
-              return;
-            }
-            const fields = form.querySelectorAll('[name="' + name + '"]');
-            fields.forEach(field => {
-              if (field.type === 'checkbox' || field.type === 'radio') {
-                field.checked = value === true || String(value) === String(field.value);
-              } else {
-                field.value = value == null ? '' : String(value);
-              }
-            });
-          });
-        }
-        if (btn.dataset.actionValue) {
-          const action = form.querySelector('input[name="action"]');
-          if (action) action.value = btn.dataset.actionValue;
-        }
-      }
-      const mode = btn.dataset.modeOnly || (btn.dataset.mode === 'edit' || btn.dataset.mode === 'reset' ? 'edit' : 'create');
-      modal.querySelectorAll('[data-mode-only]').forEach(el => {
-        const visible = el.dataset.modeOnly.split(' ').includes(mode);
-        el.hidden = !visible;
-        el.style.display = visible ? (el.dataset.modeDisplay || '') : 'none';
-        el.querySelectorAll('input,select,textarea').forEach(c => { c.disabled = !visible; });
-      });
-      const heading = modal.querySelector('header h3');
-      if (heading && btn.dataset.title) heading.textContent = btn.dataset.title;
-      const submit = form && form.querySelector('footer [type="submit"]');
-      if (submit && btn.dataset.submitLabel) submit.textContent = btn.dataset.submitLabel;
-      openModal(id);
-      if (btn.dataset.focus) {
-        const key = btn.dataset.focus;
-        const target = document.getElementById(key) || (form && form.querySelector('[name="' + key + '"]'));
-        if (target) setTimeout(() => target.focus(), 30);
-      }
-    });
   });
 
   // Card tilt (subtle, matching landing 3D tilt)
@@ -217,7 +227,9 @@
           const newLatest = latestId && latestId !== lastLatestId;
           if (increased || newLatest) {
             showToast('New notification received');
-            if (shouldRefresh) setTimeout(() => window.location.reload(), 1200);
+            if (shouldRefresh) setTimeout(() => {
+              if (!document.querySelector('.modal-backdrop:not([hidden])')) window.location.reload();
+            }, 1200);
           }
         }
         lastUnread = unread;
