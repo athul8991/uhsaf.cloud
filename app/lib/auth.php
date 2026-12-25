@@ -109,8 +109,12 @@ function enforce_active_session(): void
                 redirect('login');
             }
         }
-    } catch (Throwable) {
-        // Let normal DB error handling report connection problems.
+    } catch (Throwable $e) {
+        // Do not apply permissions from an account we could not verify on this request.
+        $GLOBALS['session_validation_failed'] = true;
+        if (!($e instanceof DatabaseUnavailableException)) {
+            error_log('UHSAF session validation failed: ' . $e->getMessage());
+        }
     }
 }
 

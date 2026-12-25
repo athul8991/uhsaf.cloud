@@ -1,0 +1,117 @@
+<?php
+declare(strict_types=1);
+require_once __DIR__ . '/bootstrap.php';
+require_once __DIR__ . '/partials/layout.php';
+require_admin();
+
+$error = '';
+if (is_post()) {
+    verify_csrf();
+    try {
+        $action = (string) post('action', 'save');
+        if ($action === 'delete' && is_super()) {
+            noco()->destroy('our_events', post('id'));
+            flash('success', 'Event item deleted.');
+            redirect('our-events');
+        }
+        if ($action === 'toggle') {
+            $id = (string) post('id', '');
+            $status = (string) post('status', 'Active') === 'Active' ? 'Active' : 'Inactive';
+            if ($id !== '') store()->update('our_events', $id, ['status' => $status]);
+            flash('success', 'Event status updated.');
+            redirect('our-events');
+        }
+        $name = trim((string) post('event_name', ''));
+        if ($name === '') throw new RuntimeException('Event name is required.');
+        $data = [
+            'event_name' => $name,
+            'status'     => in_array((string) post('status', 'Active'), ['Active','Inactive'], true) ? post('status', 'Active') : 'Active',
+        ];
+        $id = (string) post('id', '');
+        if ($id !== '') {
+            store()->update('our_events', $id, $data);
+            flash('success', 'Event item updated.');
+        } else {
+            $data['created_by'] = my_name();
+            store()->create('our_events', $data);
+            flash('success', 'Event item saved.');
+        }
+        redirect('our-events');
+    } catch (Throwable $e) {
+        flash('error', $e->getMessage());
+        redirect('our-events');
+    }
+}
+
+$rows = safe_list('our_events');
+
+render_header('Event - Items', 'our-events');
+?>
+<div class="page-head">
+  <div><h1>Our Events</h1><div class="sub">Event master list (used in Student Registration)</div></div>
+  <div class="actions">
+    <button class="btn ghost" data-refresh>Refresh</button>
+    <button class="btn primary" <?= modal_open_attrs('ourevent-modal', [], ['reset' => 1, 'title' => 'Add Event Item', 'submit-label' => 'Save']) ?>>+ Add Event Item</button>
+  </div>
+</div>
+
+<div class="table-wrap">
+<?php if (!$rows): ?><div class="empty"><span class="em-ico">*</span>No event items saved yet.</div><?php else: ?>
+  <table>
+    <thead><tr><th>Event Name</th><th>Created Date</th><th>Created By</th><th>Status</th><th>Actions</th></tr></thead>
+    <tbody>
+    <?php foreach ($rows as $r): ?>
+      <tr>
+        <td><strong><?= h($r['event_name'] ?: '-') ?></strong></td>
+        <td><?= h(fmt_date($r['created_at'] ?? null)) ?></td>
+        <td><?= h($r['created_by'] ?? $r['who'] ?? '-') ?></td>
+        <td><?= badge($r['status'] ?? 'Active') ?></td>
+        <td class="row-actions">
+          <form method="post" action="<?= h(page_url('our-events')) ?>">
+            <?= csrf_field() ?>
+            <input type="hidden" name="action" value="toggle">
+            <input type="hidden" name="id" value="<?= h($r['id']) ?>">
+            <input type="hidden" name="status" value="<?= (($r['status'] ?? 'Active') === 'Active') ? 'Inactive' : 'Active' ?>">
+            <button class="btn sm ghost" type="submit"><?= (($r['status'] ?? 'Active') === 'Active') ? 'Set Inactive' : 'Set Active' ?></button>
+          </form>
+          <button class="btn sm ghost" <?= modal_open_attrs('ourevent-modal', [
+              'id' => $r['id'], 'event_name' => $r['event_name'] ?? '', 'status' => $r['status'] ?? 'Active',
+          ], ['reset' => 1, 'mode' => 'edit', 'title' => 'Edit Event Item', 'submit-label' => 'Save']) ?>>Edit</button>
+          <?php if (is_super()): ?>
+            <form method="post" action="<?= h(page_url('our-events')) ?>" onsubmit="return confirm('Delete this event item?')">
+              <?= csrf_field() ?><input type="hidden" name="action" value="delete"><input type="hidden" name="id" value="<?= h($r['id']) ?>">
+              <button class="btn sm danger" type="submit">Delete</button>
+            </form>
+          <?php endif; ?>
+        </td>
+      </tr>
+    <?php endforeach; ?>
+    </tbody>
+  </table>
+<?php endif; ?>
+</div>
+
+<div class="modal-backdrop" id="ourevent-modal" hidden>
+  <div class="modal">
+    <header><h3>Add Event Item</h3><button class="btn ghost sm" type="button" data-close-modal="ourevent-modal">X</button></header>
+    <form method="post" action="<?= h(page_url('our-events')) ?>">
+      <?= csrf_field() ?><input type="hidden" name="action" value="save">
+      <input type="hidden" name="id" value="">
+      <div class="body"><div class="form-grid">
+        <label class="field full">Event name <input name="event_name" required value="" placeholder="e.g. Drawing"></label>
+        <label class="field">Status
+          <select name="status">
+            <?php foreach (['Active','Inactive'] as $s): ?>
+              <option value="<?= h($s) ?>" <?= $s === 'Active' ? 'selected' : '' ?>><?= h($s) ?></option>
+            <?php endforeach; ?>
+          </select>
+        </label>
+      </div></div>
+      <footer>
+        <button class="btn ghost" type="button" data-close-modal="ourevent-modal">Cancel</button>
+        <button class="btn primary" type="submit">Save</button>
+      </footer>
+    </form>
+  </div>
+</div>
+<?php render_footer(); ?>

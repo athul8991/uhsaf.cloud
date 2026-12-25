@@ -4,35 +4,50 @@ require_once __DIR__ . '/bootstrap.php';
 require_once __DIR__ . '/partials/layout.php';
 require_login();
 
-$error = '';
-$employees = is_admin() ? safe_list('employees') : [];
+$canManageTasks = is_admin(); // Admin and Super Admin.
 
 /** Resolve an employee code to the numeric portal employees.id. */
 function resolve_employee_record(array $employees, string $code): ?array
 {
+    // Prefer the employee code when a numeric code and a row ID overlap.
     foreach ($employees as $e) {
-        if ((string) ($e['employee_id'] ?? '') === $code || (string) ($e['id'] ?? '') === $code) return $e;
+        if ((string) ($e['employee_id'] ?? '') === $code) return $e;
+    }
+    foreach ($employees as $e) {
+        if ((string) ($e['id'] ?? '') === $code) return $e;
     }
     return null;
 }
 
 if (is_post()) {
     verify_csrf();
-    $action = (string) post('action', 'save');
-    if (!is_admin()) { http_response_code(403); exit('Only administrators can modify tasks.'); }
+    if (!$canManageTasks) { http_response_code(403); exit('Only administrators can modify tasks.'); }
+    $action = post('action', 'save');
     try {
-        if ($action === 'delete' && is_super()) {
-            noco()->destroy('tasks', post('id'));
+        if (!is_string($action) || !in_array($action, ['save', 'status', 'delete'], true)) {
+            throw new RuntimeException('Invalid task action.');
+        }
+        $id = post('id', '');
+        if (!is_string($id) || ($id !== '' && (!ctype_digit($id) || ltrim($id, '0') === ''))) {
+            throw new RuntimeException('Invalid task ID.');
+        }
+        if ($action !== 'save' && $id === '') throw new RuntimeException('Task ID is required.');
+        if ($action === 'delete') {
+            if (!noco()->get('tasks', $id)) throw new RuntimeException('Task not found.');
+            noco()->destroy('tasks', $id);
             flash('success', 'Task deleted.');
             redirect('tasks');
         }
-        if ($action === 'delete') throw new RuntimeException('Only super admins may delete tasks.');
         if ($action === 'status') {
             $status = post('status', 'Completed');
-            $task = noco()->get('tasks', post('id'));
+            if (!is_string($status) || !in_array($status, ['Pending', 'In Progress', 'Completed', 'Cancelled'], true)) {
+                throw new RuntimeException('Invalid task status.');
+            }
+            $task = noco()->get('tasks', $id);
+            if (!$task) throw new RuntimeException('Task not found.');
             $patch = ['status' => $status];
             if (strtolower($status) === 'completed') $patch['completed_date'] = date('Y-m-d');
-            noco()->update('tasks', post('id'), $patch);
+            noco()->update('tasks', $id, $patch);
             if ($task) {
                 $title = (string) ($task['title'] ?? 'Task');
                 notify_employee_row(
@@ -47,6 +62,9 @@ if (is_post()) {
         }
 
         // Create or update task (exact admin portal form fields, no Status field)
+        foreach (['title', 'employee_id', 'due_date', 'priority', 'description'] as $field) {
+            if (!is_string(post($field, ''))) throw new RuntimeException('Invalid task form data.');
+        }
         $title = trim((string) post('title', ''));
         $empCode = trim((string) post('employee_id', ''));
         $dueDate = trim((string) post('due_date', ''));
@@ -55,9 +73,13 @@ if (is_post()) {
         if ($title === '' || $empCode === '') throw new RuntimeException('Task title and employee are required.');
         if (!in_array($priority, ['High', 'Medium', 'Low'], true)) $priority = 'Medium';
 
+        // Fetch employees only for assignment/edit; do not hide a failed lookup.
+        $employees = noco()->list('employees');
         $emp = resolve_employee_record($employees, $empCode);
-        $empName = $emp['full_name'] ?? (string) post('employee_name', '');
-        $recordId = $emp['id'] ?? (ctype_digit($empCode) ? $empCode : null);
+        if (!$emp || empty($emp['id'])) throw new RuntimeException('Select a valid employee.');
+        $empName = (string) ($emp['full_name'] ?? '');
+        $recordId = $emp['id'];
+        $empCode = (string) (($emp['employee_id'] ?? '') ?: $recordId);
         $assignedByName = my_name() ?: 'Admin';
 
         $data = [
@@ -72,10 +94,10 @@ if (is_post()) {
             'employee_record_id' => $recordId,
         ];
         $due = $dueDate ? " (Due: {$dueDate})" : '';
-        $id = (string) post('id', '');
         if ($id !== '') {
             $previous = noco()->get('tasks', $id);
-            $data['assigned_date'] = (string) post('assigned_date', '');
+            if (!$previous) throw new RuntimeException('Task not found.');
+            // Preserve the original assignment date instead of trusting the hidden form field.
             noco()->update('tasks', $id, $data);
             // Notify whenever a task is (re)assigned or its details change.
             $reassigned = $previous && (
@@ -86,6 +108,7 @@ if (is_post()) {
                 (string) ($previous['title'] ?? '') !== $title
                 || (string) ($previous['due_date'] ?? '') !== $dueDate
                 || (string) ($previous['priority'] ?? '') !== $priority
+                || (string) ($previous['description'] ?? '') !== $description
             );
             if ($reassigned || $changed) {
                 notify_employee_row(
@@ -102,13 +125,14 @@ if (is_post()) {
             $created = noco()->create('tasks', $data);
 
             // Notify the assigned employee immediately on assignment.
-            notify_employee_row(
+            $notified = notify_employee_row(
                 $created['employee_record_id'] ?? $recordId,
                 'New Task Assigned',
                 "You have been assigned a new task: \"{$title}\"{$due}.",
                 $empCode
             );
-            flash('success', 'Task assigned' . ($recordId ? ' and employee notified' : '') . '.');
+            flash('success', 'Task assigned' . ($notified ? ' and employee notified' : '') . '.');
+            if (!$notified) flash('info', 'Task assigned, but the notification could not be sent.');
         }
         redirect('tasks');
     } catch (Throwable $e) {
@@ -117,7 +141,8 @@ if (is_post()) {
     }
 }
 
-$tasks = is_admin() ? safe_list('tasks') : employee_owned_rows('tasks');
+$employees = $canManageTasks ? safe_list('employees') : [];
+$tasks = $canManageTasks ? safe_list('tasks') : employee_owned_rows('tasks');
 $allRows = $tasks;
 $totalTasks = count($allRows);
 $completedTasks = 0;
@@ -154,7 +179,7 @@ render_header('Tasks', 'tasks');
   <div><h1>Tasks</h1><div class="sub">Assign, track and complete field tasks</div></div>
   <div class="actions">
     <button class="btn ghost" data-refresh>↻ Refresh</button>
-    <?php if (is_admin()): ?><button class="btn primary" <?= modal_open_attrs('task-modal', [], ['reset' => 1, 'title' => 'Assign New Task', 'submit-label' => 'Assign Task & Notify']) ?>>+ Assign Task</button><?php endif; ?>
+    <?php if ($canManageTasks): ?><button class="btn primary" <?= modal_open_attrs('task-modal', [], ['reset' => 1, 'title' => 'Assign New Task', 'submit-label' => 'Assign Task & Notify']) ?>>+ Assign Task</button><?php endif; ?>
   </div>
 </div>
 
@@ -189,28 +214,28 @@ render_header('Tasks', 'tasks');
     <tbody>
     <?php foreach ($tasks as $t): ?>
       <tr>
-        <td><strong><?= h($t['title'] ?: 'Untitled') ?></strong>
+        <td><strong><?= h(($t['title'] ?? '') ?: 'Untitled') ?></strong>
           <?php if (!empty($t['description'])): ?><div style="font-size:11.5px;color:var(--text-muted);max-width:320px"><?= h(u_strimwidth((string) $t['description'], 0, 110, '…')) ?></div><?php endif; ?>
         </td>
-        <td><?= h($t['employee_name'] ?: $t['employee_id'] ?: '—') ?></td>
+        <td><?= h(($t['employee_name'] ?? '') ?: ($t['employee_id'] ?? '') ?: '—') ?></td>
         <td><?= h(fmt_date($t['due_date'] ?? null)) ?></td>
-        <td><?= h($t['assigned_by_name'] ?: $t['assigned_by'] ?: 'Admin') ?></td>
+        <td><?= h(($t['assigned_by_name'] ?? '') ?: ($t['assigned_by'] ?? '') ?: 'Admin') ?></td>
         <td><?= badge($t['priority'] ?? '') ?></td>
         <td><?= badge($t['status'] ?? 'Pending') ?></td>
         <td class="row-actions">
-          <?php if (is_admin()): ?><button class="btn sm ghost" <?= modal_open_attrs('task-modal', [
+          <?php if ($canManageTasks): ?><button class="btn sm ghost" <?= modal_open_attrs('task-modal', [
               'id' => $t['id'], 'title' => $t['title'] ?? '', 'employee_id' => $t['employee_id'] ?? '',
               'due_date' => substr((string) ($t['due_date'] ?? ''), 0, 10),
               'priority' => $t['priority'] ?? 'Medium', 'description' => $t['description'] ?? '',
               'assigned_date' => $t['assigned_date'] ?? '',
           ], ['reset' => 1, 'mode' => 'edit', 'title' => 'Edit Task', 'submit-label' => 'Save Changes']) ?>>Edit</button><?php endif; ?>
-          <?php if (is_admin() && strtolower((string) ($t['status'] ?? '')) !== 'completed'): ?>
+          <?php if ($canManageTasks && strtolower((string) ($t['status'] ?? '')) !== 'completed'): ?>
             <form method="post" action="<?= h(page_url('tasks')) ?>" onsubmit="return confirm('Mark this task completed?')">
               <?= csrf_field() ?><input type="hidden" name="action" value="status"><input type="hidden" name="id" value="<?= h($t['id']) ?>"><input type="hidden" name="status" value="Completed">
               <button class="btn sm" type="submit">Complete</button>
             </form>
           <?php endif; ?>
-          <?php if (is_super()): ?>
+          <?php if ($canManageTasks): ?>
             <form method="post" action="<?= h(page_url('tasks')) ?>" onsubmit="return confirm('Delete this task?')">
               <?= csrf_field() ?><input type="hidden" name="action" value="delete"><input type="hidden" name="id" value="<?= h($t['id']) ?>">
               <button class="btn sm danger" type="submit">Delete</button>
@@ -225,7 +250,7 @@ render_header('Tasks', 'tasks');
 </div>
 
 <!-- Task form dialog: Task title, Employee dropdown, Due date, Assigned by (disabled), Priority, Description. No Status field. -->
-<?php if (is_admin()): ?>
+<?php if ($canManageTasks): ?>
 <div class="modal-backdrop" id="task-modal" hidden>
   <div class="modal">
     <header>
@@ -246,8 +271,8 @@ render_header('Tasks', 'tasks');
             <select name="employee_id" required>
               <option value="">Select employee</option>
               <?php foreach ($employees as $e): ?>
-                <option value="<?= h($e['employee_id'] ?: $e['id']) ?>">
-                  <?= h(($e['full_name'] ?? 'Unnamed') . ' (' . ($e['employee_id'] ?: $e['id']) . ')') ?>
+                <option value="<?= h(($e['employee_id'] ?? '') ?: $e['id']) ?>">
+                  <?= h(($e['full_name'] ?? 'Unnamed') . ' (' . (($e['employee_id'] ?? '') ?: $e['id']) . ')') ?>
                 </option>
               <?php endforeach; ?>
             </select>

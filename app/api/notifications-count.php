@@ -5,7 +5,17 @@ header('Content-Type: application/json');
 header('Cache-Control: no-store');
 if (!current_user()) { echo json_encode(['unread' => 0, 'latest_id' => null]); exit; }
 try {
+    if (!empty($GLOBALS['session_validation_failed'])) {
+        http_response_code(503);
+        echo json_encode(['error' => 'Notification count temporarily unavailable']);
+        exit;
+    }
     $rows = is_admin() ? safe_list('notifications') : employee_owned_rows('notifications');
+    if (!empty($GLOBALS['page_error'])) {
+        http_response_code(503);
+        echo json_encode(['error' => 'Notification count temporarily unavailable']);
+        exit;
+    }
     $unread = 0;
     $latestId = null;
     $latestTs = -1;
@@ -20,5 +30,6 @@ try {
     }
     echo json_encode(['unread' => $unread, 'latest_id' => $latestId]);
 } catch (Throwable $e) {
+    http_response_code(503);
     echo json_encode(['unread' => 0, 'latest_id' => null, 'error' => 'Notification count temporarily unavailable']);
 }

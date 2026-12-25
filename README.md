@@ -35,8 +35,8 @@ Total 12 tables: `super_admins`, `admins`, `users`, `employees`, `tasks`, `leave
 | Role | Access |
 |---|---|
 | **Super Admin** | Everything + Users & Roles, Settings, delete operations |
-| **Admin** | Dashboard, Employees, Tasks, Leaves (approve/reject), Attendance, School Visits, Schools, Registrations, Reports, Notifications, Profile |
-| **Employee** | Dashboard (own data), My Tasks (complete), Apply Leave, Check-in/out, My Visits, My Notifications, Profile |
+| **Admin** | Dashboard, Employees, Tasks (assign/edit/complete/delete), Leaves (approve/reject), Attendance, School Visits, Schools, Registrations, Reports, Notifications, Profile |
+| **Employee** | Dashboard (own data), My Tasks (view only), Apply Leave, Check-in/out, My Visits, My Notifications, Profile |
 
 Employee accounts are blocked from the **Admin** login tab and cannot access admin pages.
 

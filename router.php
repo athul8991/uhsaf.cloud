@@ -4,6 +4,14 @@ $uri = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH) ?: '/';
 $uri = rtrim($uri, '/');
 if ($uri === '') $uri = '/';
 
+// Never execute archived versions, even during local development.
+$decodedUri = rawurldecode($uri);
+if (preg_match('#^/(?:\.git|bkp-old)(?:/|$)#i', $decodedUri)
+    || preg_match('#^/(?:app/)?tasks-(?:dl|bkp(?:\s+copy)?)(?:\.php)?$#i', $decodedUri)) {
+    http_response_code(403);
+    return true;
+}
+
 // Serve existing static files directly.
 $file = __DIR__ . $uri;
 if ($uri !== '/' && is_file($file)) {

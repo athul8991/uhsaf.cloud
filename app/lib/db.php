@@ -1,10 +1,15 @@
 <?php
 /** PDO connection + simple Store for the standalone UHSAF portal (MySQL). */
 
+final class DatabaseUnavailableException extends RuntimeException {}
+
 function db(): PDO
 {
     static $pdo = null;
+    static $failure = null;
     if ($pdo instanceof PDO) return $pdo;
+    // Do not repeatedly authenticate when multiple helpers run in the same failed request.
+    if ($failure !== null) throw $failure;
     $c = cfg()['db'];
     $dsn = sprintf('mysql:host=%s;port=%d;dbname=%s;charset=%s', $c['host'], (int) $c['port'], $c['name'], $c['charset'] ?? 'utf8mb4');
     try {
@@ -15,7 +20,8 @@ function db(): PDO
         ]);
     } catch (PDOException $e) {
         error_log('UHSAF database connection failed: ' . $e->getMessage());
-        throw new RuntimeException('Database temporarily unavailable. Please try again later.', 0, $e);
+        $failure = new DatabaseUnavailableException('Database temporarily unavailable. Please try again later.', 0, $e);
+        throw $failure;
     }
     return $pdo;
 }

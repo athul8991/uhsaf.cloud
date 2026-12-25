@@ -1,6 +1,10 @@
 Options -Indexes
 RewriteEngine On
 
+# Old backup implementations and repository data must not be reachable over HTTP.
+RewriteRule ^(?:\.git|bkp-old)(?:/|$) - [F,L,NC]
+RewriteRule ^(?:app/)?tasks-(?:dl|bkp(?:[[:space:]]+copy)?)(?:\.php)?$ - [F,L,NC]
+
 # Block sensitive files from direct web access
 <FilesMatch "(^\.env|\.sql$|\.md$|^config\.php$|^config\.local\.php$)$">
   <IfModule mod_authz_core.c>

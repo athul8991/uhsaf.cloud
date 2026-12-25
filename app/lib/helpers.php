@@ -109,7 +109,15 @@ function is_employee(): bool { return role() === 'employee'; }
 function is_admin(): bool { return in_array(role(), ['admin', 'super_admin'], true); }
 function is_super(): bool { return role() === 'super_admin'; }
 
-function require_login(): void { if (!current_user()) { flash('error', 'Please sign in to continue.'); redirect('login'); } }
+function require_login(): void
+{
+    if (!current_user()) { flash('error', 'Please sign in to continue.'); redirect('login'); }
+    if (!empty($GLOBALS['session_validation_failed'])) {
+        http_response_code(503);
+        header('Cache-Control: no-store');
+        exit('Unable to verify your account temporarily. Please try again later.');
+    }
+}
 function require_admin(): void { require_login(); if (!is_admin()) { flash('error', 'Admin access required.'); redirect('dashboard'); } }
 function require_super(): void { require_login(); if (!is_super()) { flash('error', 'Super admin access required.'); redirect('dashboard'); } }
 
@@ -178,10 +186,13 @@ function employee_owned_rows(string $resource): array
     if ($recordId === '' && $code === '') return [];
     $filters = [];
     if ($recordId !== '') $filters[] = ['employee_record_id' => $recordId];
-    if ($code !== '') $filters[] = ['employee_id' => $code];
+    if ($code !== '' && $resource !== 'notifications') $filters[] = ['employee_id' => $code];
     $result = [];
     foreach ($filters as $filter) {
         foreach (safe_list($resource, $filter) as $row) {
+            // Defense in depth: never expose rows if a data-layer filter is unsupported or ignored.
+            $column = array_key_first($filter);
+            if ((string) ($row[$column] ?? '') !== (string) $filter[$column]) continue;
             $result[(string) ($row['id'] ?? count($result))] = $row;
         }
     }
@@ -206,22 +217,24 @@ function notification_employee_record_id($employeeRecordId, $employeeCode = null
 }
 
 /** Create an in-app notification row (used by tasks/leaves/attendance). */
-function notify_employee_row($employeeRecordId, string $title, string $body, $employeeCode = null): void
+function notify_employee_row($employeeRecordId, string $title, string $body, $employeeCode = null): bool
 {
     $recId = notification_employee_record_id($employeeRecordId, $employeeCode);
     $title = trim($title);
     $body = trim($body);
-    if ($recId === null || $title === '' || $body === '') return;
+    if ($recId === null || $title === '' || $body === '') return false;
     try {
         noco()->create('notifications', [
             'employee_record_id' => $recId,
             'title'              => $title,
             'body'               => $body,
             'is_read'            => false,
-            'created_at'         => gmdate('c'),
+            'created_at'         => gmdate('Y-m-d H:i:s'),
         ]);
+        return true;
     } catch (Throwable $e) {
         error_log('notify_employee_row failed: ' . $e->getMessage());
+        return false;
     }
 }
 

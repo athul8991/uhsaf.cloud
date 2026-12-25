@@ -19,8 +19,6 @@ header('Access-Control-Allow-Headers: Authorization, Content-Type, X-CSRF-Token'
 header('Access-Control-Allow-Methods: GET, POST, PATCH, PUT, DELETE, OPTIONS');
 if (api_method() === 'OPTIONS') api_json([], 204);
 
-api_authenticate_header();
-
 $path = parse_url($_SERVER['REQUEST_URI'] ?? '/api', PHP_URL_PATH) ?: '/api';
 $path = trim(substr($path, strlen('/api')), '/');
 $parts = $path === '' ? [] : explode('/', $path);
@@ -31,6 +29,8 @@ function api_list(string $resource): array
 {
     try {
         return store()->list($resource, [], 5000);
+    } catch (DatabaseUnavailableException $e) {
+        api_error($e->getMessage(), 503, 'DB_UNAVAILABLE');
     } catch (Throwable $e) {
         api_error('Database error: ' . $e->getMessage(), 500, 'DB_ERROR');
     }
@@ -130,6 +130,7 @@ function api_today_attendance(array $rows): ?array
 }
 
 try {
+    api_authenticate_header();
     // ---------- Public health check ----------
     if ($resource === 'health' && $method === 'GET') {
         api_json(['status' => 'ok', 'service' => 'uhsaf-api', 'time' => date('c')]);
@@ -475,31 +476,10 @@ try {
         api_json(api_paginate($out, api_int(api_field('page', 1), 1), api_int(api_field('pageSize', 100), 100)));
     }
 
-    if ($resource === 'tasks' && isset($parts[1]) && $method === 'PATCH') {
-        $emp = api_require_employee();
-        $id = (string) rawurldecode($parts[1]);
-        $mine = array_values(array_filter(api_own_rows('tasks', $emp), fn($t) => (string) $t['id'] === $id));
-        if (!$mine) api_error('Task not found.', 404, 'NOT_FOUND');
-        $patch = api_pick_columns('tasks', [
-            'title' => api_str(api_field('title')),
-            'status' => api_str(api_field('status')),
-            'remarks' => api_str(api_field('remarks')),
-        ]);
-        $updated = store()->update('tasks', $id, $patch);
-        if (!empty($patch['status']) && strtolower($patch['status']) !== strtolower((string) ($mine[0]['status'] ?? ''))) {
-            $who = trim((string) ($emp['full_name'] ?? '') . (((string) ($emp['employee_id'] ?? '')) !== '' ? ' (' . $emp['employee_id'] . ')' : ''));
-            notify_admins(
-                'Task Status Updated',
-                ($who !== '' ? $who : 'An employee') . ' marked task "' . (string) ($updated['title'] ?? $mine[0]['title'] ?? '') . '" as ' . $patch['status'] . '.'
-            );
-        }
-        api_json([
-            'id' => (string) ($updated['id'] ?? $id),
-            'title' => (string) ($updated['title'] ?? ''),
-            'status' => (string) ($updated['status'] ?? ''),
-            'due_date' => (string) ($updated['due_date'] ?? ''),
-            'priority' => (string) ($updated['priority'] ?? ''),
-        ]);
+    // The field app is read-only for tasks. Admins manage tasks in the web portal.
+    if ($resource === 'tasks' && in_array($method, ['POST', 'PATCH', 'PUT', 'DELETE'], true)) {
+        api_require_user();
+        api_error('Only administrators can modify tasks in the web portal.', 403, 'FORBIDDEN');
     }
 
     // ---------- Crash / issue reports ----------
@@ -519,6 +499,8 @@ try {
     }
 
     api_error('Endpoint not found: ' . $method . ' /api/' . $path, 404, 'NOT_FOUND');
+} catch (DatabaseUnavailableException $e) {
+    api_error($e->getMessage(), 503, 'DB_UNAVAILABLE');
 } catch (Throwable $e) {
     api_error('Server error: ' . $e->getMessage(), 500, 'SERVER_ERROR');
 }
