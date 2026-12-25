@@ -56,6 +56,15 @@ if (is_employee() && !my_employee_record_id() && !my_employee_code()) $filter['e
 elseif (is_employee()) $filter['_employeeRecordId'] = my_employee_record_id() ?: my_employee_code();
 $allRows = safe_list('visits', $filter);
 $rows = $allRows;
+$totalVisits = count($allRows);
+$confirmedVisits = count(array_filter($allRows, function ($v) {
+    $s = strtolower(trim((string) ($v['visit_status'] ?? '')));
+    return $s === 'confirmed' || str_contains($s, 'confirm');
+}));
+$visitStats = [
+    ['label' => 'Total Visits', 'num' => $totalVisits, 'ico' => '◈', 'cls' => 'saffron'],
+    ['label' => 'Confirmed', 'num' => $confirmedVisits, 'ico' => '✓', 'cls' => 'green'],
+];
 
 $q = strtolower(trim((string) get_param('q', '')));
 if ($q !== '') {
@@ -80,6 +89,15 @@ render_header('School Visits', 'visits');
   </div>
 </div>
 <?php if ($error): ?><div class="alert error"><?= h($error) ?></div><?php endif; ?>
+
+<div class="stats">
+<?php foreach ($visitStats as $s): ?>
+  <div class="card tilt stat <?= h($s['cls']) ?>">
+    <div class="icon"><?= $s['ico'] ?></div>
+    <div><div class="num"><?= (int) $s['num'] ?></div><div class="lbl"><?= h($s['label']) ?></div></div>
+  </div>
+<?php endforeach; ?>
+</div>
 
 <form class="search-bar" method="get" action="<?= h(page_url('visits')) ?>">
   <input type="search" name="q" list="visits-suggestions" autocomplete="off" placeholder="Search school, code, employee, city/area, remarks..." value="<?= h(get_param('q', '')) ?>">

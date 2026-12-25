@@ -97,6 +97,19 @@ if (is_post()) {
 
 $tasks = is_admin() ? safe_list('tasks') : employee_owned_rows('tasks');
 $allRows = $tasks;
+$totalTasks = count($allRows);
+$completedTasks = 0;
+$pendingTasks = 0;
+foreach ($allRows as $t) {
+    $st = strtolower(trim((string) ($t['status'] ?? '')));
+    if (in_array($st, ['completed', 'done'], true)) $completedTasks++;
+    else $pendingTasks++; // pending/in progress/overdue/anything else
+}
+$taskStats = [
+    ['label' => 'Total Tasks', 'num' => $totalTasks, 'ico' => '◈', 'cls' => 'saffron'],
+    ['label' => 'Pending', 'num' => $pendingTasks, 'ico' => '◷', 'cls' => ''],
+    ['label' => 'Completed', 'num' => $completedTasks, 'ico' => '✓', 'cls' => 'green'],
+];
 $q = strtolower(trim((string) get_param('q', '')));
 $statusFilter = (string) get_param('status', '');
 if ($q !== '') {
@@ -133,6 +146,15 @@ render_header('Tasks', 'tasks');
 </div>
 
 <?php if ($error): ?><div class="alert error"><?= h($error) ?></div><?php endif; ?>
+
+<div class="stats">
+<?php foreach ($taskStats as $s): ?>
+  <div class="card tilt stat <?= h($s['cls']) ?>">
+    <div class="icon"><?= $s['ico'] ?></div>
+    <div><div class="num"><?= (int) $s['num'] ?></div><div class="lbl"><?= h($s['label']) ?></div></div>
+  </div>
+<?php endforeach; ?>
+</div>
 
 <form class="search-bar" method="get" action="<?= h(page_url('tasks')) ?>">
   <input type="search" name="q" list="tasks-suggestions" autocomplete="off" placeholder="Search title, employee, assigner…" value="<?= h(get_param('q', '')) ?>">

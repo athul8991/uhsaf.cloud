@@ -63,6 +63,20 @@ if (is_post()) {
 }
 
 $rows = safe_list('events');
+$today = date('Y-m-d');
+$totalEvents = count($rows);
+$completedEvents = 0;
+$pendingEvents = 0;
+foreach ($rows as $ev) {
+    $d = substr((string) ($ev['event_date'] ?? ''), 0, 10);
+    if ($d !== '' && $d < $today) $completedEvents++;
+    else $pendingEvents++; // today/future/unscheduled treated as pending
+}
+$eventStats = [
+    ['label' => 'Total Events', 'num' => $totalEvents, 'ico' => '◈', 'cls' => 'saffron'],
+    ['label' => 'Completed', 'num' => $completedEvents, 'ico' => '✓', 'cls' => 'green'],
+    ['label' => 'Pending', 'num' => $pendingEvents, 'ico' => '◷', 'cls' => ''],
+];
 $empById = [];
 $empByCode = [];
 foreach ($employees as $e) {
@@ -113,6 +127,15 @@ render_header('Events', 'events');
   </div>
 </div>
 <?php if ($error): ?><div class="alert error"><?= h($error) ?></div><?php endif; ?>
+
+<div class="stats">
+<?php foreach ($eventStats as $s): ?>
+  <div class="card tilt stat <?= h($s['cls']) ?>">
+    <div class="icon"><?= $s['ico'] ?></div>
+    <div><div class="num"><?= (int) $s['num'] ?></div><div class="lbl"><?= h($s['label']) ?></div></div>
+  </div>
+<?php endforeach; ?>
+</div>
 
 <div class="table-wrap">
 <?php if (!$rows): ?><div class="empty"><span class="em-ico">*</span>No events scheduled yet.</div><?php else: ?>

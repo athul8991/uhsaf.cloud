@@ -58,6 +58,20 @@ if (is_post()) {
 
 $rows = safe_list('registrations');
 $allRows = $rows;
+$registeredCount = count($allRows);
+$participatedCount = 0;
+$pendingCount = 0;
+foreach ($allRows as $r) {
+    $st = strtolower(trim((string) ($r['status'] ?? ($r['participation_status'] ?? ($r['participated'] ?? '')))));
+    if (in_array($st, ['participated', 'present', 'attended', 'yes', '1', 'true'], true)) $participatedCount++;
+    elseif (in_array($st, ['pending', 'not participated', 'absent', 'no', '0', 'false', ''], true)) $pendingCount++;
+    else $pendingCount++; // unknown status defaults to pending bucket
+}
+$regStats = [
+    ['label' => 'Registered Students', 'num' => $registeredCount, 'ico' => '✎', 'cls' => 'saffron'],
+    ['label' => 'Participated', 'num' => $participatedCount, 'ico' => '✓', 'cls' => 'green'],
+    ['label' => 'Pending', 'num' => $pendingCount, 'ico' => '◷', 'cls' => ''],
+];
 $q = strtolower(trim((string) get_param('q', '')));
 if ($q !== '') {
     $rows = array_values(array_filter($rows, fn($r) =>
@@ -81,6 +95,15 @@ render_header('Student Registrations', 'registrations');
   </div>
 </div>
 <?php if ($error): ?><div class="alert error"><?= h($error) ?></div><?php endif; ?>
+
+<div class="stats">
+<?php foreach ($regStats as $s): ?>
+  <div class="card tilt stat <?= h($s['cls']) ?>">
+    <div class="icon"><?= $s['ico'] ?></div>
+    <div><div class="num"><?= (int) $s['num'] ?></div><div class="lbl"><?= h($s['label']) ?></div></div>
+  </div>
+<?php endforeach; ?>
+</div>
 
 <form class="search-bar" method="get" action="<?= h(page_url('registrations')) ?>">
   <input type="search" name="q" list="registrations-suggestions" autocomplete="off" placeholder="Search student, school, event, district, area..." value="<?= h(get_param('q', '')) ?>">

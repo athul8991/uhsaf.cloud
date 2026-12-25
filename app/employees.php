@@ -102,6 +102,43 @@ if (is_post()) {
 
 $rows = safe_list('employees');
 $q = strtolower(trim((string) get_param('q', '')));
+// card data (from full table, not filtered)
+$allEmployees = $rows;
+$totalEmployees = count($allEmployees);
+$today = date('Y-m-d');
+
+// Employees on leave today (approved/pending, unique by employee)
+$leaveEmpKeys = [];
+foreach (safe_list('leaves') as $l) {
+    $status = strtolower((string) ($l['status'] ?? ''));
+    if (!in_array($status, ['approved', 'pending'], true)) continue;
+    $from = substr((string) ($l['from_date'] ?? ''), 0, 10);
+    $to = substr((string) ($l['to_date'] ?? $l['from_date'] ?? ''), 0, 10);
+    if ($from === '') continue;
+    if ($to === '') $to = $from;
+    if ($today < $from || $today > $to) continue;
+    $key = strtolower(trim((string) ($l['employee_id'] ?? ($l['employee_record_id'] ?? (string) ($l['id'] ?? '')))));
+    if ($key !== '') $leaveEmpKeys[$key] = true;
+}
+$onLeaveToday = count($leaveEmpKeys);
+
+// Employees checked in today (unique by employee)
+$checkedInTodayKeys = [];
+foreach (safe_list('attendance') as $a) {
+    if (substr((string) ($a['date'] ?? ''), 0, 10) !== $today) continue;
+    $st = strtolower((string) ($a['status'] ?? ''));
+    if (!in_array($st, ['checked in', 'checked_in', 'checked out', 'checked_out', 'active'], true)) continue;
+    $key = strtolower(trim((string) ($a['employee_record_id'] ?? ($a['marketing_employee']['id'] ?? ($a['employee_id'] ?? '')))));
+    if ($key !== '') $checkedInTodayKeys[$key] = true;
+}
+$checkedInToday = count($checkedInTodayKeys);
+
+$empStats = [
+    ['label' => 'Total Employees', 'num' => $totalEmployees, 'ico' => '♣', 'cls' => 'saffron'],
+    ['label' => 'On Leave Today', 'num' => $onLeaveToday, 'ico' => '☘', 'cls' => ''],
+    ['label' => 'Checked In Today', 'num' => $checkedInToday, 'ico' => '◷', 'cls' => 'green'],
+];
+
 $allRows = $rows;
 if ($q !== '') {
     $rows = array_values(array_filter($rows, fn($e) =>
@@ -133,6 +170,15 @@ render_header('Employees', 'employees');
   </div>
 </div>
 <?php if ($error): ?><div class="alert error"><?= h($error) ?></div><?php endif; ?>
+
+<div class="stats">
+<?php foreach ($empStats as $s): ?>
+  <div class="card tilt stat <?= h($s['cls']) ?>">
+    <div class="icon"><?= $s['ico'] ?></div>
+    <div><div class="num"><?= (int) $s['num'] ?></div><div class="lbl"><?= h($s['label']) ?></div></div>
+  </div>
+<?php endforeach; ?>
+</div>
 
 <form class="search-bar" method="get" action="<?= h(page_url('employees')) ?>">
   <input type="search" name="q" list="employees-suggestions" autocomplete="off" placeholder="Search name, code, email..." value="<?= h(get_param('q', '')) ?>">
