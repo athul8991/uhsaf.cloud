@@ -29,9 +29,19 @@ if (is_post()) {
         if ($action === 'delete') throw new RuntimeException('Only super admins may delete tasks.');
         if ($action === 'status') {
             $status = post('status', 'Completed');
+            $task = noco()->get('tasks', post('id'));
             $patch = ['status' => $status];
             if (strtolower($status) === 'completed') $patch['completed_date'] = date('Y-m-d');
             noco()->update('tasks', post('id'), $patch);
+            if ($task) {
+                $title = (string) ($task['title'] ?? 'Task');
+                notify_employee_row(
+                    $task['employee_record_id'] ?? null,
+                    strtolower($status) === 'completed' ? 'Task Completed' : 'Task Status Updated',
+                    "Your task \"{$title}\" is now {$status}.",
+                    $task['employee_id'] ?? null
+                );
+            }
             flash('success', 'Task status updated.');
             redirect('tasks');
         }
@@ -61,32 +71,43 @@ if (is_post()) {
             'assigned_by'      => $assignedByName,
             'employee_record_id' => $recordId,
         ];
+        $due = $dueDate ? " (Due: {$dueDate})" : '';
         $id = (string) post('id', '');
         if ($id !== '') {
+            $previous = noco()->get('tasks', $id);
             $data['assigned_date'] = (string) post('assigned_date', '');
             noco()->update('tasks', $id, $data);
+            // Notify whenever a task is (re)assigned or its details change.
+            $reassigned = $previous && (
+                (string) ($previous['employee_id'] ?? '') !== $empCode
+                || (string) ($previous['employee_record_id'] ?? '') !== (string) ($recordId ?? '')
+            );
+            $changed = $previous && (
+                (string) ($previous['title'] ?? '') !== $title
+                || (string) ($previous['due_date'] ?? '') !== $dueDate
+                || (string) ($previous['priority'] ?? '') !== $priority
+            );
+            if ($reassigned || $changed) {
+                notify_employee_row(
+                    $recordId,
+                    $reassigned ? 'New Task Assigned' : 'Task Updated',
+                    ($reassigned ? 'You have been assigned a task' : 'Your task was updated') . ": \"{$title}\"{$due}.",
+                    $empCode
+                );
+            }
             flash('success', 'Task updated.');
         } else {
             $data['status'] = 'Pending';
             $data['assigned_date'] = date('Y-m-d');
             $created = noco()->create('tasks', $data);
 
-            // Notify the assigned employee (same as field_app_server/admin.js)
-            if ($recordId) {
-                try {
-                    $due = $dueDate ? " (Due: {$dueDate})" : '';
-                    noco()->create('notifications', [
-                        'title'              => 'New Task Assigned',
-                        'body'               => "You have been assigned a new task: \"{$title}\"{$due}.",
-                        'employee_record_id' => (string) $recordId,
-                        'is_read'            => false,
-                        'created_at'         => gmdate('c'),
-                    ]);
-                } catch (Throwable $notifyErr) {
-                    // Task creation succeeded; do not fail the request on notification error.
-                    error_log('task notification failed: ' . $notifyErr->getMessage());
-                }
-            }
+            // Notify the assigned employee immediately on assignment.
+            notify_employee_row(
+                $created['employee_record_id'] ?? $recordId,
+                'New Task Assigned',
+                "You have been assigned a new task: \"{$title}\"{$due}.",
+                $empCode
+            );
             flash('success', 'Task assigned' . ($recordId ? ' and employee notified' : '') . '.');
         }
         redirect('tasks');

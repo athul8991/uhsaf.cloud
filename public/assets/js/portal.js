@@ -129,22 +129,52 @@
     });
   });
 
-  // Notification badge polling (20s, like field_app DeviceNotificationSync)
+  // Real-time-ish notification polling (badge + toast + page refresh on new items)
   const badge = document.getElementById('notif-count');
   if (badge && window.UHSAF_NOTIF_URL) {
     let polling = false;
+    let lastUnread = parseInt((badge.textContent || '0').replace(/[^0-9]/g, ''), 10) || 0;
+    let lastLatestId = null;
+    let first = true;
+    const shouldRefresh = /\/(notifications|leaves|tasks|attendance|dashboard)(\/|$)/.test(window.location.pathname);
+
+    const showToast = (msg) => {
+      const t = document.createElement('div');
+      t.textContent = msg;
+      t.style.cssText = 'position:fixed;right:16px;bottom:18px;z-index:9999;background:linear-gradient(135deg,#E99A27,#F4B454);color:#2C1700;padding:12px 16px;border-radius:12px;box-shadow:0 10px 28px rgba(0,0,0,.25);font:700 13px/1.3 DM Sans,system-ui,sans-serif;max-width:320px';
+      document.body.appendChild(t);
+      setTimeout(() => { t.style.opacity = '0'; t.style.transition = 'opacity .25s'; }, 2600);
+      setTimeout(() => t.remove(), 3000);
+    };
+
     const poll = async () => {
       if (document.hidden || polling) return;
       polling = true;
       try {
-        const r = await fetch(window.UHSAF_NOTIF_URL, { credentials: 'same-origin' });
+        const r = await fetch(window.UHSAF_NOTIF_URL, { credentials: 'same-origin', cache: 'no-store' });
         if (!r.ok) return;
         const j = await r.json();
-        badge.textContent = String(j.unread ?? 0);
-        badge.hidden = !(j.unread > 0);
+        const unread = Number(j.unread ?? 0);
+        const latestId = j.latest_id == null ? null : String(j.latest_id);
+        badge.textContent = String(unread);
+        badge.hidden = !(unread > 0);
+
+        if (!first) {
+          const increased = unread > lastUnread;
+          const newLatest = latestId && latestId !== lastLatestId;
+          if (increased || newLatest) {
+            showToast('New notification received');
+            if (shouldRefresh) setTimeout(() => window.location.reload(), 1200);
+          }
+        }
+        lastUnread = unread;
+        if (latestId) lastLatestId = latestId;
+        first = false;
       } catch (_) {} finally { polling = false; }
     };
+
     poll();
-    setInterval(poll, Math.max(120000, window.UHSAF_POLL_MS || 120000));
+    setInterval(poll, Math.max(10000, window.UHSAF_POLL_MS || 15000));
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) poll(); });
   }
 })();

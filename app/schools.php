@@ -159,7 +159,7 @@ render_header('Schools', 'schools');
 <div class="page-head">
   <div><h1>Schools</h1><div class="sub"><?= count($rows) ?> visited schools</div></div>
   <div class="actions">
-    <button class="btn ghost" data-refresh>Refresh</button>
+    <button class="btn ghost" data-refresh>↻ Refresh</button>
   </div>
 </div>
 <?php if ($error): ?><div class="alert error"><?= h($error) ?></div><?php endif; ?>

@@ -20,19 +20,16 @@ if (is_post()) {
                 'approved_by_name' => my_name(),
             ];
             noco()->update('leaves', post('id'), $patch);
-            // Notify the employee about the decision
+            // Notify the employee immediately about the decision
             $row = noco()->get('leaves', post('id'));
-            $recId = $row['employee_record_id'] ?? null;
-            if ($recId) {
-                try {
-                    noco()->create('notifications', [
-                        'title'              => 'Leave ' . $status,
-                        'body'               => "Your leave request (" . ($row['leave_type'] ?? 'Leave') . ") was {$status}.",
-                        'employee_record_id' => (string) $recId,
-                        'is_read'            => false,
-                        'created_at'         => gmdate('c'),
-                    ]);
-                } catch (Throwable) {}
+            if ($row) {
+                $comment = $patch['comments'] !== '' ? ' Note: ' . $patch['comments'] : '';
+                notify_employee_row(
+                    $row['employee_record_id'] ?? null,
+                    'Leave ' . $status,
+                    'Your leave request (' . ($row['leave_type'] ?? 'Leave') . ') was ' . $status . '.' . $comment,
+                    $row['employee_id'] ?? null
+                );
             }
             flash('success', 'Leave ' . strtolower($status) . '.');
             redirect('leaves');
@@ -53,12 +50,14 @@ if (is_post()) {
 
         $recId = my_employee_record_id();
         $empCode = my_employee_code();
+        $empName = my_name();
         if (is_admin() && post('employee_id')) {
             $selected = trim((string) post('employee_id'));
             foreach ($employees as $e) {
                 if ((string) ($e['employee_id'] ?? '') === $selected || (string) $e['id'] === $selected) {
                     $recId = $e['id'] ?? null;
                     $empCode = (string) ($e['employee_id'] ?? $selected);
+                    $empName = (string) ($e['full_name'] ?? $empName);
                     break;
                 }
             }
@@ -72,6 +71,8 @@ if (is_post()) {
             'employee_record_id' => $recId,
             'employee_id'        => $empCode,
         ]);
+        $who = trim($empName . ($empCode !== '' ? " ($empCode)" : ''));
+        notify_admins('New Leave Request', ($who !== '' ? $who : 'An employee') . " requested {$leaveType} leave from {$from} to {$to}.");
         flash('success', 'Leave request submitted.');
         redirect('leaves');
     } catch (Throwable $e) {

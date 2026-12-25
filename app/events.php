@@ -122,7 +122,7 @@ render_header('Events', 'events');
 <div class="page-head">
   <div><h1>Events</h1><div class="sub">Event schedule - Admin &amp; Super Admin</div></div>
   <div class="actions">
-    <button class="btn ghost" data-refresh>Refresh</button>
+    <button class="btn ghost" data-refresh>↻ Refresh</button><div class="actions">
     <button class="btn primary" type="button" onclick="openModal('event-modal')">+ Schedule Event</button>
   </div>
 </div>

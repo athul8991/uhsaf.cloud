@@ -187,3 +187,59 @@ function employee_owned_rows(string $resource): array
     }
     return array_values($result);
 }
+
+/** Resolve an employee's numeric record id from a record id or employee code. */
+function notification_employee_record_id($employeeRecordId, $employeeCode = null): ?string
+{
+    $recId = trim((string) ($employeeRecordId ?? ''));
+    if ($recId !== '') return $recId;
+    $code = trim((string) ($employeeCode ?? ''));
+    if ($code === '') return null;
+    try {
+        foreach (store()->list('employees') as $e) {
+            if ((string) ($e['id'] ?? '') === $code || strcasecmp((string) ($e['employee_id'] ?? ''), $code) === 0) {
+                return (string) $e['id'];
+            }
+        }
+    } catch (Throwable) {}
+    return null;
+}
+
+/** Create an in-app notification row (used by tasks/leaves/attendance). */
+function notify_employee_row($employeeRecordId, string $title, string $body, $employeeCode = null): void
+{
+    $recId = notification_employee_record_id($employeeRecordId, $employeeCode);
+    $title = trim($title);
+    $body = trim($body);
+    if ($recId === null || $title === '' || $body === '') return;
+    try {
+        noco()->create('notifications', [
+            'employee_record_id' => $recId,
+            'title'              => $title,
+            'body'               => $body,
+            'is_read'            => false,
+            'created_at'         => gmdate('c'),
+        ]);
+    } catch (Throwable $e) {
+        error_log('notify_employee_row failed: ' . $e->getMessage());
+    }
+}
+
+/** Notify admins (single notification row visible to admin dashboard; employees won't match it). */
+function notify_admins(string $title, string $body): void
+{
+    $title = trim($title);
+    $body = trim($body);
+    if ($title === '' || $body === '') return;
+    try {
+        noco()->create('notifications', [
+            'employee_record_id' => null,
+            'title'              => $title,
+            'body'               => $body,
+            'is_read'            => false,
+            'created_at'         => gmdate('c'),
+        ]);
+    } catch (Throwable $e) {
+        error_log('notify_admins failed: ' . $e->getMessage());
+    }
+}

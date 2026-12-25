@@ -84,7 +84,7 @@ render_header('School Visits', 'visits');
 <div class="page-head">
   <div><h1>School Visits</h1><div class="sub">Field visit reports - <?= count($rows) ?> shown</div></div>
   <div class="actions">
-    <button class="btn ghost" data-refresh>Refresh</button>
+    <button class="btn ghost" data-refresh>↻ Refresh</button>
     <button class="btn primary" type="button" onclick="openModal('visit-modal')">+ Add Visit</button>
   </div>
 </div>

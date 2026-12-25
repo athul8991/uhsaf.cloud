@@ -28,7 +28,7 @@ $stats = [
 ];
 if (is_admin()) {
     $stats[] = ['label' => 'School Visits', 'num' => count($visits), 'ico' => '◈', 'cls' => 'green'];
-    $stats[] = ['label' => 'Schools', 'num' => count($schools), 'ico' => '⌂', 'cls' => ''];
+    // $stats[] = ['label' => 'Schools', 'num' => count($schools), 'ico' => '⌂', 'cls' => ''];
 }
 
 render_header('Dashboard', 'dashboard.php');

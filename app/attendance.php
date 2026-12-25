@@ -16,7 +16,16 @@ if (is_post()) {
             $status = (string) post('status', '');
             $allowed = ['Active', 'Inactive', 'Leave', 'Checked In', 'Checked Out'];
             if ($id === '' || !in_array($status, $allowed, true)) throw new RuntimeException('Invalid status update.');
+            $attendanceRow = noco()->get('attendance', $id);
             store()->update('attendance', $id, ['status' => $status]);
+            if ($attendanceRow) {
+                notify_employee_row(
+                    $attendanceRow['employee_record_id'] ?? null,
+                    'Attendance Status Updated',
+                    'Your attendance status for ' . date('Y-m-d') . ' was updated to ' . $status . '.',
+                    $attendanceRow['employee_id'] ?? null
+                );
+            }
             flash('success', 'Attendance status updated.');
             redirect('attendance');
         }
@@ -37,6 +46,13 @@ if (is_post()) {
         $existing = null;
         foreach ($rows as $r) if (substr((string) ($r['date'] ?? ''), 0, 10) === $today) { $existing = $r; break; }
 
+        $empName = my_name();
+        $empCode = my_employee_code();
+        foreach ($employees as $e) {
+            if ((string) ($e['id'] ?? '') === (string) $recId) { $empName = (string) ($e['full_name'] ?? $empName); $empCode = (string) ($e['employee_id'] ?? $empCode); break; }
+        }
+        $who = trim($empName . ($empCode !== '' ? " ($empCode)" : ''));
+
         if ($action === 'checkin') {
             if ($existing) throw new RuntimeException('You have already checked in today.');
             noco()->create('attendance', [
@@ -46,6 +62,7 @@ if (is_post()) {
                 'status'             => 'Checked In',
                 'employee_record_id' => (string) $recId,
             ]);
+            notify_admins('Employee Check-In', $who . ' checked in at ' . date('H:i') . '.');
             flash('success', 'Checked in successfully.');
         } elseif ($action === 'checkout') {
             if (!$existing) throw new RuntimeException('No check-in found for today.');
@@ -54,6 +71,7 @@ if (is_post()) {
                 'check_out_address' => trim((string) post('address', '')),
                 'status'            => 'Checked Out',
             ]);
+            notify_admins('Employee Check-Out', $who . ' checked out at ' . date('H:i') . '.');
             flash('success', 'Checked out successfully.');
         }
         redirect('attendance');
@@ -208,7 +226,7 @@ render_header('Attendance', 'attendance');
 <div class="page-head">
   <div><h1>Attendance</h1><div class="sub">Today's attendance & leaves - <?= $checkedInToday ?> present / <?= $onLeaveToday ?> on leave</div></div>
   <div class="actions">
-    <button class="btn ghost" data-refresh>Refresh</button>
+    <button class="btn ghost" data-refresh>↻ Refresh/button>
     <button class="btn primary" type="button" onclick="openModal('att-modal')">Check In / Out</button>
   </div>
 </div>

@@ -378,6 +378,8 @@ try {
             }
             $saved = store()->create('attendance', api_pick_columns('attendance', $create));
         }
+        $who = trim((string) ($emp['full_name'] ?? '') . (((string) ($emp['employee_id'] ?? '')) !== '' ? ' (' . $emp['employee_id'] . ')' : ''));
+        notify_admins($isOut ? 'Employee Check-Out' : 'Employee Check-In', $who . ($isOut ? ' checked out at ' : ' checked in at ') . date('H:i') . '.');
         api_json(api_attendance_payload($saved, $emp), 201);
     }
 
@@ -410,6 +412,8 @@ try {
         ];
         if ($data['leave_type'] === '' || $data['from_date'] === '') api_error('Leave type and from date are required.', 400, 'MISSING_FIELDS');
         $created = store()->create('leaves', api_pick_columns('leaves', $data));
+        $who = trim((string) ($emp['full_name'] ?? '') . (((string) ($emp['employee_id'] ?? '')) !== '' ? ' (' . $emp['employee_id'] . ')' : ''));
+        notify_admins('New Leave Request', ($who !== '' ? $who : 'An employee') . ' requested ' . $data['leave_type'] . ' leave from ' . $data['from_date'] . ' to ' . ($data['to_date'] ?: $data['from_date']) . '.');
         api_json([
             'id' => (string) ($created['id'] ?? ''),
             'leave_type' => (string) ($created['leave_type'] ?? ''),
@@ -482,6 +486,13 @@ try {
             'remarks' => api_str(api_field('remarks')),
         ]);
         $updated = store()->update('tasks', $id, $patch);
+        if (!empty($patch['status']) && strtolower($patch['status']) !== strtolower((string) ($mine[0]['status'] ?? ''))) {
+            $who = trim((string) ($emp['full_name'] ?? '') . (((string) ($emp['employee_id'] ?? '')) !== '' ? ' (' . $emp['employee_id'] . ')' : ''));
+            notify_admins(
+                'Task Status Updated',
+                ($who !== '' ? $who : 'An employee') . ' marked task "' . (string) ($updated['title'] ?? $mine[0]['title'] ?? '') . '" as ' . $patch['status'] . '.'
+            );
+        }
         api_json([
             'id' => (string) ($updated['id'] ?? $id),
             'title' => (string) ($updated['title'] ?? ''),
