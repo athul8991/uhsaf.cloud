@@ -225,6 +225,7 @@ render_header('Employees', 'employees');
         <label class="field">Employee ID <input name="employee_id" placeholder="UHSAF001" value=""></label>
         <label class="field">Email <input name="email" type="email" value=""></label>
         <label class="field">Phone <input name="phone" value=""></label>
+        <label class ="field">Profile picture<input name="profile_img" type="file" ></label>
         <label class="field">Joining date <input name="joining_date" type="date" value=""></label>
         <label class="field">Status <select name="status">
           <?php foreach (['Active', 'Inactive', 'On Leave'] as $s): ?>

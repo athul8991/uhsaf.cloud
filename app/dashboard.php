@@ -35,7 +35,7 @@ render_header('Dashboard', 'dashboard.php');
 ?>
 <div class="page-head">
   <div>
-    <h1>Dashbor</h1>
+    <h1>Dashboard</h1>
     <div class="sub">Welcome, <?= h(my_name()) ?> · <?= h(role_label(role())) ?> · Live data from your portal database</div>
   </div>
   <div class="actions">
