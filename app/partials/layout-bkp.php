@@ -34,7 +34,7 @@ function render_header(string $title, string $active = '', array $extra = []): v
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title><?= h($title) ?> · UHSAF Portal</title>
-  <link rel="icon" type="image/x-icon" href="cd ../assets/favicon.ico">
+  <link rel="icon" type="image/x-icon" href="/app/assets/favicon.ico">
   <link rel="stylesheet" href="<?= h(asset('css/portal.css')) ?>">
 </head>
 <body>
