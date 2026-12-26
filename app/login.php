@@ -15,7 +15,8 @@ if (is_post()) {
     try {
         $auth = authenticate_portal($account, $password, $portal);
     } catch (Throwable $e) {
-        $auth = ['ok' => false, 'message' => 'Setup error: ' . $e->getMessage(), 'user' => null];
+        error_log('UHSAF login error: ' . $e->getMessage());
+        $auth = ['ok' => false, 'message' => 'Sign in is temporarily unavailable. Please try again later.', 'user' => null];
     }
     if ($auth['ok']) {
         flash('success', 'Welcome back, ' . $auth['user']['name'] . '!');

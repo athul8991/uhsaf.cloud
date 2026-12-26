@@ -25,20 +25,27 @@ $parts = $path === '' ? [] : explode('/', $path);
 $resource = $parts[0] ?? '';
 $method = api_method();
 
-function api_list(string $resource): array
+function api_list(string $resource, array $filter = []): array
 {
     try {
-        return store()->list($resource, [], 5000);
+        return store()->list($resource, $filter, 5000);
     } catch (DatabaseUnavailableException $e) {
-        api_error($e->getMessage(), 503, 'DB_UNAVAILABLE');
+        error_log('UHSAF API database unavailable: ' . $e->getMessage());
+        api_error('Database temporarily unavailable. Please try again later.', 503, 'DB_UNAVAILABLE');
     } catch (Throwable $e) {
-        api_error('Database error: ' . $e->getMessage(), 500, 'DB_ERROR');
+        error_log('UHSAF API list error (' . $resource . '): ' . $e->getMessage());
+        api_error('Database temporarily unavailable. Please try again later.', 500, 'DB_ERROR');
     }
 }
 
 function api_own_rows(string $resource, array $emp): array
 {
-    return array_values(array_filter(api_list($resource), fn($r) => api_matches_employee($r, $emp)));
+    $rows = api_list($resource, ['_employeeMatch' => [
+        'id' => (string) ($emp['id'] ?? ''),
+        'code' => (string) ($emp['employee_id'] ?? ''),
+    ]]);
+    // Defense in depth: keep the PHP-side ownership check after SQL filtering.
+    return array_values(array_filter($rows, fn($r) => api_matches_employee($r, $emp)));
 }
 
 function api_visit_payload(array $v, array $emp): array
@@ -523,7 +530,9 @@ try {
 
     api_error('Endpoint not found: ' . $method . ' /api/' . $path, 404, 'NOT_FOUND');
 } catch (DatabaseUnavailableException $e) {
-    api_error($e->getMessage(), 503, 'DB_UNAVAILABLE');
+    error_log('UHSAF API database unavailable: ' . $e->getMessage());
+    api_error('Database temporarily unavailable. Please try again later.', 503, 'DB_UNAVAILABLE');
 } catch (Throwable $e) {
-    api_error('Server error: ' . $e->getMessage(), 500, 'SERVER_ERROR');
+    error_log('UHSAF API server error: ' . $e->getMessage());
+    api_error('Server temporarily unavailable. Please try again later.', 500, 'SERVER_ERROR');
 }

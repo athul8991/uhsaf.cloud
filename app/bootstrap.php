@@ -16,4 +16,9 @@ require_once __DIR__ . '/lib/db.php';
 require_once __DIR__ . '/lib/auth.php';
 
 // An inactive account is logged out before any page can view, edit or upload data.
-enforce_active_session();
+// Pure /api/* routes authenticate via Bearer token (api_authenticate_header()), so
+// skip PHP-session verification there to avoid one needless DB connection per poll.
+$requestPath = (string) (parse_url($_SERVER['REQUEST_URI'] ?? '', PHP_URL_PATH) ?: '');
+$isMobileApi = (bool) preg_match('#^/api(?:/|$)#i', $requestPath)
+    && !preg_match('#^/api/notifications-count(?:/|$)#i', $requestPath);
+if (!$isMobileApi) enforce_active_session();

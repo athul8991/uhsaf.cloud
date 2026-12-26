@@ -3,31 +3,65 @@
 
 final class DatabaseUnavailableException extends RuntimeException {}
 
+/** Shared connection state (one PDO handle reused across all queries in a request). */
+function &db_state(): array
+{
+    static $state = ['pdo' => null, 'failure' => null, 'attempt' => 0];
+    return $state;
+}
+
+/** Drop the cached PDO handle so the next query can recover from a stale connection. */
+function db_invalidate(): void
+{
+    $state = &db_state();
+    $state['pdo'] = null;
+    $state['failure'] = null;
+}
+
 function db(): PDO
 {
-    static $pdo = null;
-    static $failure = null;
-    if ($pdo instanceof PDO) return $pdo;
+    $state = &db_state();
+    if ($state['pdo'] instanceof PDO) return $state['pdo'];
     // Do not repeatedly authenticate when multiple helpers run in the same failed request.
-    if ($failure !== null) throw $failure;
+    if ($state['failure'] !== null) throw $state['failure'];
+
     $c = cfg()['db'];
     $dsn = sprintf('mysql:host=%s;port=%d;dbname=%s;charset=%s', $c['host'], (int) $c['port'], $c['name'], $c['charset'] ?? 'utf8mb4');
+    $options = [
+        PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+        PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+        PDO::ATTR_EMULATE_PREPARES => false,
+    ];
+    // Persistent connections are reused per PHP worker/process (not globally), which
+    // avoids a new MySQL handshake on every HTTP request on Hostinger's 500/hour cap.
+    $persistent = (int) $state['attempt'] === 0;
+    if ($persistent) $options[PDO::ATTR_PERSISTENT] = true;
+
     try {
-        $pdo = new PDO($dsn, $c['user'], $c['pass'], [
-            PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
-            PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
-            PDO::ATTR_EMULATE_PREPARES => false,
-        ]);
+        $pdo = new PDO($dsn, $c['user'], $c['pass'], $options);
+        // A recycled worker can hand back a stale persistent handle; detect it now.
+        $pdo->query('SELECT 1');
+        $state['pdo'] = $pdo;
+        return $pdo;
     } catch (PDOException $e) {
-        error_log('UHSAF database connection failed: ' . $e->getMessage());
-        $failure = new DatabaseUnavailableException('Database temporarily unavailable. Please try again later.', 0, $e);
-        throw $failure;
+        error_log('UHSAF database ' . ($persistent ? 'persistent ' : '') . 'connection failed: ' . $e->getMessage());
+        if ($persistent) {
+            // One fresh non-persistent retry before reporting an outage.
+            $state['attempt'] = 1;
+            return db();
+        }
+        $state['failure'] = new DatabaseUnavailableException('Database temporarily unavailable. Please try again later.', 0, $e);
+        throw $state['failure'];
     }
-    return $pdo;
 }
 
 final class Store
 {
+    /** Per-request read cache: avoids repeating identical SELECTs in one PHP request. */
+    private array $listCache = [];
+    private array $getCache = [];
+    private array $accountCache = [];
+
     private const TABLES = [
         'employees'     => 'employees',
         'tasks'         => 'tasks',
@@ -54,26 +88,62 @@ final class Store
         return self::TABLES[$resource];
     }
 
+    /** Run a prepared query, recovering once from a dropped persistent connection. */
+    private function query(string $sql, array $params = []): PDOStatement
+    {
+        try {
+            $stmt = db()->prepare($sql);
+            $stmt->execute($params);
+            return $stmt;
+        } catch (PDOException $e) {
+            $code = (string) ($e->errorInfo[1] ?? '');
+            $msg = strtolower($e->getMessage());
+            $recoverable = in_array($code, ['2006', '2013'], true)
+                || str_contains($msg, 'server has gone away')
+                || str_contains($msg, 'broken pipe');
+            if (!$recoverable) throw $e;
+            db_invalidate();
+            $stmt = db()->prepare($sql);
+            $stmt->execute($params);
+            return $stmt;
+        }
+    }
+
+    private function clearCache(?string $resource = null): void
+    {
+        $this->listCache = [];
+        $this->getCache = [];
+        if ($resource === null || in_array($resource, ['super_admins', 'admins', 'users'], true)) {
+            $this->accountCache = [];
+        }
+    }
+
     /** @return array<int,array<string,mixed>> */
     public function list(string $resource, array $filter = [], int $limit = 1000, string $sort = ''): array
     {
+        $cacheKey = $resource . '|' . serialize([$filter, $limit, $sort]);
+        if (array_key_exists($cacheKey, $this->listCache)) return $this->listCache[$cacheKey];
+
         $table = $this->table($resource);
         [$where, $params] = $this->where($resource, $filter);
         $order = $this->orderBy($resource, $sort);
         $sql = "SELECT * FROM `$table` $where $order LIMIT " . max(1, min($limit, 5000));
-        $stmt = db()->prepare($sql);
-        $stmt->execute($params);
-        $rows = $stmt->fetchAll();
-        return array_map(fn($r) => $this->normalize($resource, $r), $rows);
+        $stmt = $this->query($sql, $params);
+        $rows = array_map(fn($r) => $this->normalize($resource, $r), $stmt->fetchAll());
+        $this->listCache[$cacheKey] = $rows;
+        return $rows;
     }
 
     public function get(string $resource, $id): ?array
     {
+        $cacheKey = $resource . '|' . (string) $id;
+        if (array_key_exists($cacheKey, $this->getCache)) return $this->getCache[$cacheKey];
+
         $table = $this->table($resource);
-        $stmt = db()->prepare("SELECT * FROM `$table` WHERE id = ? LIMIT 1");
-        $stmt->execute([$id]);
-        $row = $stmt->fetch();
-        return $row ? $this->normalize($resource, $row) : null;
+        $row = $this->query("SELECT * FROM `$table` WHERE id = ? LIMIT 1", [$id])->fetch();
+        $result = $row ? $this->normalize($resource, $row) : null;
+        $this->getCache[$cacheKey] = $result;
+        return $result;
     }
 
     public function create(string $resource, array $data): array
@@ -83,9 +153,9 @@ final class Store
         if (!$data) throw new RuntimeException('No data to save.');
         $cols = array_keys($data);
         $sql = "INSERT INTO `$table` (`" . implode('`,`', $cols) . "`) VALUES (" . implode(',', array_fill(0, count($cols), '?')) . ")";
-        $stmt = db()->prepare($sql);
-        $stmt->execute(array_values($data));
+        $this->query($sql, array_values($data));
         $id = (int) db()->lastInsertId();
+        $this->clearCache($resource);
         return $this->get($resource, $id) ?? ($data + ['id' => $id]);
     }
 
@@ -95,8 +165,8 @@ final class Store
         $data = $this->filterFields($resource, $data);
         if ($data) {
             $sets = implode(', ', array_map(fn($c) => "`$c` = ?", array_keys($data)));
-            $stmt = db()->prepare("UPDATE `$table` SET $sets WHERE id = ?");
-            $stmt->execute([...array_values($data), $id]);
+            $this->query("UPDATE `$table` SET $sets WHERE id = ?", [...array_values($data), $id]);
+            $this->clearCache($resource);
         }
         return $this->get($resource, $id) ?? ($data + ['id' => $id]);
     }
@@ -104,8 +174,8 @@ final class Store
     public function destroy(string $resource, $id): void
     {
         $table = $this->table($resource);
-        $stmt = db()->prepare("DELETE FROM `$table` WHERE id = ?");
-        $stmt->execute([$id]);
+        $this->query("DELETE FROM `$table` WHERE id = ?", [$id]);
+        $this->clearCache($resource);
     }
 
     /** Map a role to its dedicated MySQL account table. */
@@ -136,22 +206,29 @@ final class Store
     /** Look up an account across super_admins, admins and users (employee accounts). */
     public function findUserByAccount(string $account): ?array
     {
+        $cacheKey = strtolower($account);
+        if (array_key_exists($cacheKey, $this->accountCache)) return $this->accountCache[$cacheKey];
+
         $sources = [
             'super_admins' => 'super_admin',
             'admins'       => 'admin',
             'users'        => 'employee',
         ];
+        $found = null;
         foreach ($sources as $table => $role) {
-            $stmt = db()->prepare("SELECT * FROM `$table` WHERE LOWER(email) = LOWER(?) OR LOWER(username) = LOWER(?) LIMIT 1");
-            $stmt->execute([$account, $account]);
-            $row = $stmt->fetch();
+            $row = $this->query(
+                "SELECT * FROM `$table` WHERE LOWER(email) = LOWER(?) OR LOWER(username) = LOWER(?) LIMIT 1",
+                [$account, $account]
+            )->fetch();
             if ($row) {
                 $row['role'] = $role;
                 $row['_account_table'] = $table;
-                return $row;
+                $found = $row;
+                break;
             }
         }
-        return null;
+        $this->accountCache[$cacheKey] = $found;
+        return $found;
     }
 
     private function where(string $resource, array $filter): array
@@ -161,6 +238,23 @@ final class Store
         $params = [];
         foreach ($filter as $key => $value) {
             if ($value === '' || $value === null) continue;
+            if ($key === '_employeeMatch' && is_array($value)) {
+                // Filter by numeric employees.id and/or employee code in SQL so the
+                // API only fetches rows belonging to the authenticated employee.
+                $id = trim((string) ($value['id'] ?? ''));
+                $code = trim((string) ($value['code'] ?? ''));
+                $parts = [];
+                if ($id !== '' && isset($allowed['employee_record_id'])) {
+                    $parts[] = 'employee_record_id = ?';
+                    $params[] = $id;
+                }
+                if ($code !== '' && isset($allowed['employee_id'])) {
+                    $parts[] = 'employee_id = ?';
+                    $params[] = $code;
+                }
+                $clauses[] = $parts ? '(' . implode(' OR ', $parts) . ')' : '1 = 0';
+                continue;
+            }
             if ($key === '_employeeRecordId') {
                 // Match by numeric employees.id or human employee_id where those columns exist
                 $parts = [];

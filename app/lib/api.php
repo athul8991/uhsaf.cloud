@@ -194,7 +194,12 @@ function api_authenticate_header(): void
     $GLOBALS['api_user'] = $user;
     $GLOBALS['api_employee'] = $employee;
     $GLOBALS['api_token_id'] = (string) $tokenRow['id'];
-    store()->update('api_tokens', $tokenRow['id'], ['last_used_at' => date('Y-m-d H:i:s')]);
+    // Throttle last_used_at writes (once per minute per token) to reduce DB write
+    // load from frequent polling without affecting authentication behavior.
+    $lastUsed = strtotime((string) ($tokenRow['last_used_at'] ?? ''));
+    if (!$lastUsed || (time() - $lastUsed) >= 60) {
+        store()->update('api_tokens', $tokenRow['id'], ['last_used_at' => date('Y-m-d H:i:s')]);
+    }
 }
 
 function api_employee_payload(array $emp): array
