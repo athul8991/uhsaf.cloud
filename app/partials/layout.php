@@ -7,6 +7,7 @@ function render_header(string $title, string $active = '', array $extra = []): v
     $cfg = cfg();
         $nav = [
         ['dashboard', '&#9632;', 'Dashboard', 'all'],
+        ['departments', '&#9638;', 'Departments', 'admin'],
         ['tasks', '&#10003;', 'Tasks', 'all'],
         ['leaves', '&#9788;', 'Leaves', 'all'],
         ['attendance', '&#9673;', 'Attendance', 'all'],
