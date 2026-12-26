@@ -14,7 +14,8 @@ RewriteRule ^(?:app/)?tasks-(?:dl|bkp(?:[[:space:]]+copy)?)(?:\.php)?$ - [F,L,NC
     Deny from all
   </IfModule>
 </FilesMatch>
-
+# Allow favicon directly
+RewriteRule ^favicon\.ico$ - [L]
 # Serve existing files/directories as-is
 RewriteCond %{REQUEST_FILENAME} -f [OR]
 RewriteCond %{REQUEST_FILENAME} -d
