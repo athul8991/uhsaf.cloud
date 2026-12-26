@@ -20,12 +20,14 @@ if (is_post()) {
             redirect('employees');
         }
         $data = [
-            'full_name'    => trim((string) post('full_name', '')),
-            'employee_id'  => trim((string) post('employee_id', '')),
-            'email'        => trim((string) post('email', '')),
-            'phone'        => trim((string) post('phone', '')),
-            'joining_date' => trim((string) post('joining_date', '')) ?: null,
-            'status'       => trim((string) post('status', 'Active')),
+            'full_name'         => trim((string) post('full_name', '')),
+            'employee_id'       => trim((string) post('employee_id', '')),
+            'email'             => trim((string) post('email', '')),
+            'phone'             => trim((string) post('phone', '')),
+            'department_name'   => trim((string) post('department_name', '')),
+            'designation_name'  => trim((string) post('designation_name', '')),
+            'joining_date'      => trim((string) post('joining_date', '')) ?: null,
+            'status'            => trim((string) post('status', 'Active')),
         ];
         if ($data['full_name'] === '') throw new RuntimeException('Full name is required.');
         $id = (string) post('id', '');
@@ -104,6 +106,19 @@ if (is_post()) {
 }
 
 $rows = safe_list('employees');
+$departments = safe_list('departments');
+$designations = safe_list('designations');
+$designationsByDept = [];
+foreach ($designations as $d) {
+    $name = trim((string) ($d['name'] ?? ''));
+    $deptId = (string) ($d['department_id'] ?? '');
+    if ($name === '' || $deptId === '') continue;
+    $designationsByDept[$deptId][] = $name;
+}
+$deptNameById = [];
+foreach ($departments as $d) {
+    $deptNameById[(string) ($d['id'] ?? '')] = (string) ($d['name'] ?? '');
+}
 $q = strtolower(trim((string) get_param('q', '')));
 // card data (from full table, not filtered)
 $allEmployees = $rows;
@@ -195,6 +210,7 @@ render_header('Employees', 'employees');
           <?php $empFill = [
               'id' => $e['id'], 'full_name' => $e['full_name'] ?? '', 'employee_id' => $e['employee_id'] ?? '',
               'email' => $e['email'] ?? '', 'phone' => $e['phone'] ?? '',
+              'department_name' => $e['department_name'] ?? '', 'designation_name' => $e['designation_name'] ?? '',
               'joining_date' => substr((string) ($e['joining_date'] ?? ''), 0, 10),
               'status' => $e['status'] ?? 'Active', 'username' => '', 'password' => '', 'password_confirm' => '',
           ]; ?>
@@ -225,7 +241,19 @@ render_header('Employees', 'employees');
         <label class="field">Employee ID <input name="employee_id" placeholder="UHSAF001" value=""></label>
         <label class="field">Email <input name="email" type="email" value=""></label>
         <label class="field">Phone <input name="phone" value=""></label>
-        <label class ="field">Profile picture<input name="profile_img" type="file" ></label>
+        <label class="field">Department
+          <select name="department_name" id="emp-department">
+            <option value="">- Select department -</option>
+            <?php foreach ($departments as $d): $dname = (string) ($d['name'] ?? ''); if ($dname === '') continue; ?>
+              <option value="<?= h($dname) ?>"><?= h($dname) ?></option>
+            <?php endforeach; ?>
+          </select>
+        </label>
+        <label class="field">Designation
+          <select name="designation_name" id="emp-designation" data-current="">
+            <option value="">- Select designation -</option>
+          </select>
+        </label>
         <label class="field">Joining date <input name="joining_date" type="date" value=""></label>
         <label class="field">Status <select name="status">
           <?php foreach (['Active', 'Inactive', 'On Leave'] as $s): ?>
@@ -244,4 +272,46 @@ render_header('Employees', 'employees');
     </form>
   </div>
 </div>
+<script>
+(function () {
+  const map = <?= json_encode((object) array_map(function ($names) { $u = []; foreach ($names as $n) { if (!in_array($n, $u, true)) $u[] = $n; } sort($u, SORT_NATURAL | SORT_FLAG_CASE); return array_values($u); }, $designationsByDept ? array_combine(array_map(fn($id) => $deptNameById[$id] ?? '', array_keys($designationsByDept)), array_values($designationsByDept)) : []), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?>;
+  const dept = document.getElementById('emp-department');
+  const des = document.getElementById('emp-designation');
+  if (!dept || !des) return;
+
+  function sync(current) {
+    const deptName = dept.value || '';
+    const names = map[deptName] || [];
+    des.innerHTML = '<option value="">- Select designation -</option>';
+    names.forEach(function (name) {
+      const opt = document.createElement('option');
+      opt.value = name;
+      opt.textContent = name;
+      if (current && current === name) opt.selected = true;
+      des.appendChild(opt);
+    });
+    if (current && names.indexOf(current) === -1) {
+      const opt = document.createElement('option');
+      opt.value = current;
+      opt.textContent = current + ' (current)';
+      opt.selected = true;
+      des.appendChild(opt);
+    }
+  }
+
+  dept.addEventListener('change', function () { sync(''); });
+
+  document.addEventListener('click', function (e) {
+    const btn = e.target.closest('[data-open-modal="emp-modal"]');
+    if (!btn) return;
+    let fill = {};
+    try { fill = JSON.parse(btn.dataset.fill || '{}'); } catch (_) {}
+    setTimeout(function () {
+      // ensure department value is applied (portal.js fill also sets it)
+      if (fill.department_name !== undefined) dept.value = String(fill.department_name || '');
+      sync(String(fill.designation_name || ''));
+    }, 0);
+  });
+})();
+</script>
 <?php render_footer(); ?>

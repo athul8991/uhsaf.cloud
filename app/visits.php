@@ -111,7 +111,7 @@ render_header('School Visits', 'visits');
 <div class="table-wrap">
 <?php if (!$rows): ?><div class="empty"><span class="em-ico">*</span>No visits found.</div><?php else: ?>
   <table>
-    <thead><tr><th>Date</th><th>School</th><th>School Code</th><th>City / Area</th><th>Employee</th><th>Status</th><th>Remarks</th><th>Photo</th></tr></thead>
+    <thead><tr><th>Date</th><th>School</th><th>School Code</th><th>City / Area</th><th>Employee</th><th>Status</th><th>Remarks</th><th>Action</th></tr></thead>
     <tbody>
     <?php foreach ($rows as $v): $photo = trim((string) ($v['photo_url'] ?? '')); ?>
       <tr>
@@ -122,7 +122,19 @@ render_header('School Visits', 'visits');
         <td><?= h($v['employee_name'] ?: $v['employee_id'] ?: '-') ?></td>
         <td><?= badge($v['visit_status'] ?? 'Completed') ?></td>
         <td style="max-width:260px"><?= h(trim((string) ($v['remarks'] ?? '')) ?: '-') ?></td>
-        <td><?php if ($photo !== ''): ?><a class="btn sm ghost" href="<?= h($photo) ?>" target="_blank" rel="noopener">View</a><?php else: ?>-<?php endif; ?></td>
+        <td>
+          <button class="btn sm ghost" <?= modal_open_attrs('visit-view-modal', [
+              '_vv_date' => fmt_date($v['visit_date'] ?? null),
+              '_vv_school' => $v['school_name'] ?? '-',
+              '_vv_code' => $v['school_code'] ?? '-',
+              '_vv_city' => trim((string) ($v['city'] ?? '') . (($v['city'] ?? '') && ($v['area'] ?? '') ? ' / ' : '') . (string) ($v['area'] ?? '')) ?: '-',
+              '_vv_employee' => $v['employee_name'] ?: ($v['employee_id'] ?? '-'),
+              '_vv_status' => $v['visit_status'] ?? '-',
+              '_vv_remarks' => $v['remarks'] ?? '-',
+              '_vv_purpose' => $v['purpose'] ?? '-',
+              '_vv_photo' => $photo,
+          ], ['reset' => 1, 'title' => 'Visit Details']) ?>>View</button>
+        </td>
       </tr>
     <?php endforeach; ?>
     </tbody>
@@ -169,4 +181,43 @@ render_header('School Visits', 'visits');
   </div>
 </div>
 
+<div class="modal-backdrop" id="visit-view-modal" hidden>
+  <div class="modal">
+    <header><h3>Visit Details</h3><button class="btn ghost sm" type="button" data-close-modal="visit-view-modal">✕</button></header>
+    <div class="body">
+      <div class="form-grid">
+        <div class="field"><div style="font-size:12px;color:var(--text-muted)">Date</div><div id="_vv_date"></div></div>
+        <div class="field"><div style="font-size:12px;color:var(--text-muted)">Status</div><div id="_vv_status"></div></div>
+        <div class="field"><div style="font-size:12px;color:var(--text-muted)">School</div><div id="_vv_school" style="font-weight:700"></div></div>
+        <div class="field"><div style="font-size:12px;color:var(--text-muted)">School Code</div><div id="_vv_code"></div></div>
+        <div class="field"><div style="font-size:12px;color:var(--text-muted)">City / Area</div><div id="_vv_city"></div></div>
+        <div class="field"><div style="font-size:12px;color:var(--text-muted)">Employee</div><div id="_vv_employee"></div></div>
+        <div class="field full"><div style="font-size:12px;color:var(--text-muted)">Purpose</div><div id="_vv_purpose"></div></div>
+        <div class="field full"><div style="font-size:12px;color:var(--text-muted)">Remarks</div><div id="_vv_remarks"></div></div>
+        <div class="field full">
+          <div style="font-size:12px;color:var(--text-muted)">Photo</div>
+          <img id="_vv_photo" data-view-image alt="Visit photo" style="max-width:100%;max-height:320px;border-radius:10px;display:none;object-fit:cover;border:1px solid var(--line)">
+          <div id="_vv_photo_empty" style="color:var(--text-muted)">-</div>
+        </div>
+      </div>
+    </div>
+    <footer><button class="btn ghost" type="button" data-close-modal="visit-view-modal">Close</button></footer>
+  </div>
+</div>
+
+<script>
+document.addEventListener('click', function (e) {
+  const btn = e.target.closest('[data-open-modal="visit-view-modal"]');
+  if (!btn) return;
+  let fill = {};
+  try { fill = JSON.parse(btn.dataset.fill || '{}'); } catch (_) {}
+  setTimeout(function () {
+    const src = String(fill._vv_photo || '').trim();
+    const img = document.getElementById('_vv_photo');
+    const empty = document.getElementById('_vv_photo_empty');
+    if (img) { img.src = src; img.style.display = src ? 'block' : 'none'; }
+    if (empty) empty.style.display = src ? 'none' : 'block';
+  }, 0);
+});
+</script>
 <?php render_footer(); ?>

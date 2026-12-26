@@ -227,7 +227,7 @@ render_header('Attendance', 'attendance');
 <div class="page-head">
   <div><h1>Attendance</h1><div class="sub">Today's attendance & leaves - <?= $checkedInToday ?> present / <?= $onLeaveToday ?> on leave</div></div>
   <div class="actions">
-    <button class="btn ghost" data-refresh>↻ Refresh/button>
+    <button class="btn ghost" data-refresh>↻ Refresh</button>
     <button class="btn primary" <?= modal_open_attrs('att-modal', [], ['reset' => 1, 'title' => 'Check In / Check Out']) ?>>Check In / Out</button>
   </div>
 </div>
@@ -250,15 +250,30 @@ render_header('Attendance', 'attendance');
   <div class="empty"><span class="em-ico">*</span>No attendance records found for today.</div>
 <?php else: ?>
   <table>
-    <thead><tr><th>Employee ID</th><th>Employee Name</th><th>Check In</th><th>Check Out</th><th>Status</th><?php if (is_admin()): ?><th>Action</th><?php endif; ?></tr></thead>
+    <thead><tr><th>Employee ID</th><th>Employee Name</th><th>Check In</th><th>Check Out</th><th>Status</th><th>Photo</th><?php if (is_admin()): ?><th>Action</th><?php endif; ?></tr></thead>
     <tbody>
-    <?php foreach ($display as $r): ?>
+    <?php foreach ($display as $r): $photo = trim((string) ($r['photo_url'] ?? '')); $photoOut = trim((string) ($r['check_out_photo_url'] ?? '')); ?>
       <tr>
         <td><strong><?= h($r['employee_code'] ?: '-') ?></strong></td>
         <td><?= h($r['employee_name'] ?: '-') ?></td>
         <td><?= h(fmt_time($r['check_in_at'] ?? null)) ?></td>
         <td><?= h(fmt_time($r['check_out_at'] ?? null)) ?></td>
         <td><?= badge($r['status'] ?: '-') ?></td>
+        <td>
+          <?php if ($photo !== '' || $photoOut !== ''): ?>
+            <button class="btn sm ghost" <?= modal_open_attrs('att-view-modal', [
+                '_att_name' => ($r['employee_name'] ?? '-') . ' (' . ($r['employee_code'] ?? '-') . ')',
+                '_att_status' => $r['status'] ?? '-',
+                '_att_date' => $today,
+                '_att_in' => fmt_time($r['check_in_at'] ?? null),
+                '_att_out' => fmt_time($r['check_out_at'] ?? null),
+                '_att_addr_in' => $r['address'] ?? '',
+                '_att_addr_out' => $r['check_out_address'] ?? '',
+                '_att_photo_in' => $photo,
+                '_att_photo_out' => $photoOut,
+            ], ['reset' => 1, 'title' => 'Attendance Details']) ?>>View</button>
+          <?php else: ?>-<?php endif; ?>
+        </td>
         <?php if (is_admin()): ?>
           <td>
             <?php if (!empty($r['attendance_id'])): ?>
@@ -312,4 +327,42 @@ render_header('Attendance', 'attendance');
     </form>
   </div>
 </div>
+
+<div class="modal-backdrop" id="att-view-modal" hidden>
+  <div class="modal">
+    <header><h3>Attendance Details</h3><button class="btn ghost sm" type="button" data-close-modal="att-view-modal">✕</button></header>
+    <div class="body">
+      <div class="form-grid">
+        <div class="field"><div style="font-size:12px;color:var(--text-muted)">Employee</div><div id="_att_name" style="font-weight:700"></div></div>
+        <div class="field"><div style="font-size:12px;color:var(--text-muted)">Status</div><div id="_att_status"></div></div>
+        <div class="field"><div style="font-size:12px;color:var(--text-muted)">Date</div><div id="_att_date"></div></div>
+        <div class="field"><div style="font-size:12px;color:var(--text-muted)">Check In</div><div id="_att_in"></div></div>
+        <div class="field"><div style="font-size:12px;color:var(--text-muted)">Check Out</div><div id="_att_out"></div></div>
+        <div class="field full"><div style="font-size:12px;color:var(--text-muted)">Check-in Address</div><div id="_att_addr_in"></div></div>
+        <div class="field full"><div style="font-size:12px;color:var(--text-muted)">Check-out Address</div><div id="_att_addr_out"></div></div>
+        <div class="field"><div style="font-size:12px;color:var(--text-muted)">Check-in Photo</div><img id="_att_photo_in" data-view-image alt="Check-in photo" style="max-width:100%;max-height:260px;border-radius:10px;display:none;object-fit:cover;border:1px solid var(--line)"><div id="_att_photo_in_empty" style="color:var(--text-muted)">-</div></div>
+        <div class="field"><div style="font-size:12px;color:var(--text-muted)">Check-out Photo</div><img id="_att_photo_out" data-view-image alt="Check-out photo" style="max-width:100%;max-height:260px;border-radius:10px;display:none;object-fit:cover;border:1px solid var(--line)"><div id="_att_photo_out_empty" style="color:var(--text-muted)">-</div></div>
+      </div>
+    </div>
+    <footer><button class="btn ghost" type="button" data-close-modal="att-view-modal">Close</button></footer>
+  </div>
+</div>
+
+<script>
+document.addEventListener('click', function (e) {
+  const btn = e.target.closest('[data-open-modal="att-view-modal"]');
+  if (!btn) return;
+  let fill = {};
+  try { fill = JSON.parse(btn.dataset.fill || '{}'); } catch (_) {}
+  setTimeout(function () {
+    [['in', fill._att_photo_in], ['out', fill._att_photo_out]].forEach(function (pair) {
+      const img = document.getElementById('_att_photo_' + pair[0]);
+      const empty = document.getElementById('_att_photo_' + pair[0] + '_empty');
+      const src = String(pair[1] || '').trim();
+      if (img) { img.src = src; img.style.display = src ? 'block' : 'none'; }
+      if (empty) empty.style.display = src ? 'none' : 'block';
+    });
+  }, 0);
+});
+</script>
 <?php render_footer(); ?>

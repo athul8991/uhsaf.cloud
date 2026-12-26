@@ -71,6 +71,14 @@ foreach ($designations as $d) {
     if ($deptId === '') continue;
     $byDept[$deptId][] = $d;
 }
+$allRows = $departments;
+$q = strtolower(trim((string) get_param('q', '')));
+if ($q !== '') {
+    $departments = array_values(array_filter($departments, function ($d) use ($q) {
+        return str_contains(strtolower((string) ($d['name'] ?? '')), $q)
+            || str_contains(strtolower((string) ($d['created_by'] ?? '')), $q);
+    }));
+}
 
 render_header('Departments', 'departments');
 ?>
@@ -82,6 +90,13 @@ render_header('Departments', 'departments');
   </div>
 </div>
 
+<form class="search-bar" method="get" action="<?= h(page_url('departments')) ?>">
+  <input type="search" name="q" list="departments-suggestions" autocomplete="off" placeholder="Search department..." value="<?= h(get_param('q', '')) ?>">
+  <?php suggestions_datalist($allRows, ['name', 'created_by'], 'departments-suggestions'); ?>
+  <button class="btn blue sm" type="submit">Search</button>
+  <a class="btn ghost sm" href="<?= h(page_url('departments')) ?>">Clear</a>
+</form>
+
 <div class="table-wrap">
 <?php if (!$departments): ?>
   <div class="empty"><span class="em-ico">◫</span>No departments yet.</div>
@@ -91,7 +106,7 @@ render_header('Departments', 'departments');
     <tbody>
     <?php foreach ($departments as $d): $deptId = (string) ($d['id'] ?? ''); $items = $byDept[$deptId] ?? []; ?>
       <tr>
-        <td><strong><?= h($d['name'] ?? '') ?></strong></td>
+        <td><a href="<?= h(page_url('department', ['id' => $deptId])) ?>" style="color:inherit;text-decoration:none"><strong><?= h($d['name'] ?? '') ?></strong></a></td>
         <td style="min-width:220px">
           <?php if (!$items): ?>
             <span style="color:var(--text-muted)">No designations</span>
