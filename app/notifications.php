@@ -11,13 +11,14 @@ if (is_post()) {
     verify_csrf();
     $action = (string) post('action', 'read');
     try {
-        if ($action === 'read') {
+        if ($action === 'read' || $action === 'open') {
             $notification = noco()->get('notifications', post('id'));
             if (!$notification) throw new RuntimeException('Notification not found.');
             if (!is_admin() && ((string) (my_employee_record_id() ?? '') === '' || (string) ($notification['employee_record_id'] ?? '') !== (string) my_employee_record_id())) {
                 http_response_code(403); throw new RuntimeException('Not authorized to update this notification.');
             }
             noco()->update('notifications', post('id'), ['is_read' => true]);
+            if ($action === 'open') redirect(notification_link($notification));
             flash('success', 'Marked as read.');
         } elseif ($action === 'send' && is_admin()) {
             $rec = trim((string) post('employee_id', ''));
@@ -25,6 +26,7 @@ if (is_post()) {
             noco()->create('notifications', [
                 'title'              => trim((string) post('title', 'Notification')),
                 'body'               => trim((string) post('body', '')),
+                'link'               => trim((string) post('link', 'notifications')) ?: 'notifications',
                 'employee_record_id' => $rec,
                 'is_read'            => false,
                 'created_at'         => gmdate('c'),
@@ -64,12 +66,18 @@ render_header('Notifications', 'notifications.php');
           <span style="font-size:11px"><?= h(fmt_date($n['created_at'] ?? null, 'd M Y H:i')) ?></span>
         </div>
       </div>
-      <?php if (empty($n['is_read'])): ?>
+      <div style="display:flex;gap:6px;align-items:center">
         <form method="post" action="<?= h(page_url('notifications')) ?>">
-          <?= csrf_field() ?><input type="hidden" name="action" value="read"><input type="hidden" name="id" value="<?= h($n['id']) ?>">
-          <button class="btn sm ghost" type="submit">Mark read</button>
+          <?= csrf_field() ?><input type="hidden" name="action" value="open"><input type="hidden" name="id" value="<?= h($n['id']) ?>">
+          <button class="btn sm primary" type="submit">View →</button>
         </form>
-      <?php endif; ?>
+        <?php if (empty($n['is_read'])): ?>
+          <form method="post" action="<?= h(page_url('notifications')) ?>">
+            <?= csrf_field() ?><input type="hidden" name="action" value="read"><input type="hidden" name="id" value="<?= h($n['id']) ?>">
+            <button class="btn sm ghost" type="submit">Mark read</button>
+          </form>
+        <?php endif; ?>
+      </div>
     </div>
   <?php endforeach; ?>
   </div>
@@ -93,6 +101,22 @@ render_header('Notifications', 'notifications.php');
             </select>
           </label>
           <label class="field full">Title <input name="title" required value="UHSAF Notice"></label>
+          <label class="field full">Open Page
+            <select name="link">
+              <option value="notifications">Notifications</option>
+              <option value="dashboard">Dashboard</option>
+              <option value="tasks">Tasks</option>
+              <option value="leaves">Leaves</option>
+              <option value="attendance">Attendance</option>
+              <option value="visits">School Visits</option>
+              <option value="schools">Schools</option>
+              <option value="events">Events</option>
+              <option value="our-events">Our Events</option>
+              <option value="employees">Employees</option>
+              <option value="departments">Departments</option>
+              <option value="registrations">Registrations</option>
+            </select>
+          </label>
           <label class="field full">Message <textarea name="body" required></textarea></label>
         </div>
       </div>

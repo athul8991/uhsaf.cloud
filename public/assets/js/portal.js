@@ -34,31 +34,36 @@
       const modal = document.getElementById(id);
       if (!modal) return;
       const form = modal.querySelector('form');
-      if (form) {
-        if (btn.dataset.reset === '1') form.reset();
-        if (btn.dataset.fill) {
-          let fill = {};
-          try { fill = JSON.parse(btn.dataset.fill); } catch (_) {}
-          Object.entries(fill).forEach(([name, value]) => {
-            if (name.startsWith('_')) {
-              const textEl = document.getElementById(name);
-              if (textEl) textEl.textContent = value == null ? '' : String(value);
-              return;
+      let fill = {};
+      if (btn.dataset.fill) {
+        try { fill = JSON.parse(btn.dataset.fill); } catch (_) { fill = {}; }
+      }
+      if (form && btn.dataset.reset === '1') form.reset();
+      Object.entries(fill).forEach(([name, value]) => {
+        if (name.startsWith('_')) {
+          const textEl = modal.querySelector('#' + CSS.escape(name)) || document.getElementById(name);
+          if (textEl) {
+            if (textEl.tagName === 'IMG') {
+              textEl.src = value == null ? '' : String(value);
+            } else {
+              textEl.textContent = value == null ? '' : String(value);
             }
-            const fields = form.querySelectorAll('[name="' + name + '"]');
-            fields.forEach(field => {
-              if (field.type === 'checkbox' || field.type === 'radio') {
-                field.checked = value === true || String(value) === String(field.value);
-              } else {
-                field.value = value == null ? '' : String(value);
-              }
-            });
-          });
+          }
+          return;
         }
-        if (btn.dataset.actionValue) {
-          const action = form.querySelector('input[name="action"]');
-          if (action) action.value = btn.dataset.actionValue;
-        }
+        if (!form) return;
+        const fields = form.querySelectorAll('[name="' + CSS.escape(name) + '"]');
+        fields.forEach(field => {
+          if (field.type === 'checkbox' || field.type === 'radio') {
+            field.checked = value === true || String(value) === String(field.value);
+          } else {
+            field.value = value == null ? '' : String(value);
+          }
+        });
+      });
+      if (form && btn.dataset.actionValue) {
+        const action = form.querySelector('input[name="action"]');
+        if (action) action.value = btn.dataset.actionValue;
       }
       const mode = btn.dataset.modeOnly || (btn.dataset.mode === 'edit' || btn.dataset.mode === 'reset' ? 'edit' : 'create');
       modal.querySelectorAll('[data-mode-only]').forEach(el => {
@@ -199,15 +204,16 @@
     let lastUnread = parseInt((badge.textContent || '0').replace(/[^0-9]/g, ''), 10) || 0;
     let lastLatestId = null;
     let first = true;
-    const shouldRefresh = /\/(notifications|leaves|tasks|attendance|dashboard)(\/|$)/.test(window.location.pathname);
+    const shouldRefresh = /\/(notifications|leaves|tasks|attendance|visits|dashboard)(\/|$)/.test(window.location.pathname);
 
-    const showToast = (msg) => {
-      const t = document.createElement('div');
+    const showToast = (msg, href) => {
+      const t = document.createElement(href ? 'a' : 'div');
       t.textContent = msg;
-      t.style.cssText = 'position:fixed;right:16px;bottom:18px;z-index:9999;background:linear-gradient(135deg,#E99A27,#F4B454);color:#2C1700;padding:12px 16px;border-radius:12px;box-shadow:0 10px 28px rgba(0,0,0,.25);font:700 13px/1.3 DM Sans,system-ui,sans-serif;max-width:320px';
+      if (href) t.href = href;
+      t.style.cssText = 'position:fixed;right:16px;bottom:18px;z-index:9999;background:linear-gradient(135deg,#E99A27,#F4B454);color:#2C1700;padding:12px 16px;border-radius:12px;box-shadow:0 10px 28px rgba(0,0,0,.25);font:700 13px/1.3 DM Sans,system-ui,sans-serif;max-width:320px;text-decoration:none;display:block';
       document.body.appendChild(t);
-      setTimeout(() => { t.style.opacity = '0'; t.style.transition = 'opacity .25s'; }, 2600);
-      setTimeout(() => t.remove(), 3000);
+      setTimeout(() => { t.style.opacity = '0'; t.style.transition = 'opacity .25s'; }, 3600);
+      setTimeout(() => t.remove(), 4000);
     };
 
     const poll = async () => {
@@ -226,7 +232,10 @@
           const increased = unread > lastUnread;
           const newLatest = latestId && latestId !== lastLatestId;
           if (increased || newLatest) {
-            showToast('New notification received');
+            showToast(
+              j.latest_title ? '🔔 ' + j.latest_title : 'New notification received',
+              j.latest_link || window.UHSAF_NOTIF_PAGE || '/notifications'
+            );
             if (shouldRefresh) setTimeout(() => {
               if (!document.querySelector('.modal-backdrop:not([hidden])')) window.location.reload();
             }, 1200);

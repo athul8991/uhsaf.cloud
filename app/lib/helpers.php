@@ -216,18 +216,41 @@ function notification_employee_record_id($employeeRecordId, $employeeCode = null
     return null;
 }
 
+/** Resolve a safe internal portal page for a notification (fallback for older rows). */
+function notification_link(array $n): string
+{
+    $allowed = [
+        'dashboard', 'tasks', 'leaves', 'attendance', 'visits', 'schools',
+        'events', 'our-events', 'employees', 'departments', 'registrations', 'notifications',
+    ];
+    $link = trim((string) ($n['link'] ?? ''));
+    if ($link !== '' && !str_starts_with($link, '//')) {
+        $slug = trim((string) (parse_url($link, PHP_URL_PATH) ?? $link), '/');
+        $slug = preg_replace('/\.php$/i', '', $slug) ?? $slug;
+        if (in_array($slug, $allowed, true)) return page_url($slug);
+    }
+    $text = strtolower((string) ($n['title'] ?? '') . ' ' . (string) ($n['body'] ?? ''));
+    if (str_contains($text, 'leave')) return page_url('leaves');
+    if (str_contains($text, 'visit')) return page_url('visits');
+    if (str_contains($text, 'check-in') || str_contains($text, 'check out') || str_contains($text, 'checkout') || str_contains($text, 'attendance')) return page_url('attendance');
+    if (str_contains($text, 'task')) return page_url('tasks');
+    return page_url('notifications');
+}
+
 /** Create an in-app notification row (used by tasks/leaves/attendance). */
-function notify_employee_row($employeeRecordId, string $title, string $body, $employeeCode = null): bool
+function notify_employee_row($employeeRecordId, string $title, string $body, $employeeCode = null, ?string $link = null): bool
 {
     $recId = notification_employee_record_id($employeeRecordId, $employeeCode);
     $title = trim($title);
     $body = trim($body);
+    $link = $link !== null ? trim($link) : null;
     if ($recId === null || $title === '' || $body === '') return false;
     try {
         noco()->create('notifications', [
             'employee_record_id' => $recId,
             'title'              => $title,
             'body'               => $body,
+            'link'               => $link,
             'is_read'            => false,
             'created_at'         => gmdate('Y-m-d H:i:s'),
         ]);
@@ -253,16 +276,18 @@ function modal_open_attrs(string $modalId, array $fill = [], array $opts = []): 
 }
 
 /** Notify admins (single notification row visible to admin dashboard; employees won't match it). */
-function notify_admins(string $title, string $body): void
+function notify_admins(string $title, string $body, ?string $link = null): void
 {
     $title = trim($title);
     $body = trim($body);
+    $link = $link !== null ? trim($link) : null;
     if ($title === '' || $body === '') return;
     try {
         noco()->create('notifications', [
             'employee_record_id' => null,
             'title'              => $title,
             'body'               => $body,
+            'link'               => $link,
             'is_read'            => false,
             'created_at'         => gmdate('c'),
         ]);

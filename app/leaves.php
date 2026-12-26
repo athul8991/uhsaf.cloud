@@ -28,7 +28,8 @@ if (is_post()) {
                     $row['employee_record_id'] ?? null,
                     'Leave ' . $status,
                     'Your leave request (' . ($row['leave_type'] ?? 'Leave') . ') was ' . $status . '.' . $comment,
-                    $row['employee_id'] ?? null
+                    $row['employee_id'] ?? null,
+                    'leaves'
                 );
             }
             flash('success', 'Leave ' . strtolower($status) . '.');
@@ -72,7 +73,7 @@ if (is_post()) {
             'employee_id'        => $empCode,
         ]);
         $who = trim($empName . ($empCode !== '' ? " ($empCode)" : ''));
-        notify_admins('New Leave Request', ($who !== '' ? $who : 'An employee') . " requested {$leaveType} leave from {$from} to {$to}.");
+        notify_admins('New Leave Request', ($who !== '' ? $who : 'An employee') . " requested {$leaveType} leave from {$from} to {$to}.", 'leaves');
         flash('success', 'Leave request submitted.');
         redirect('leaves');
     } catch (Throwable $e) {

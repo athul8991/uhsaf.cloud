@@ -54,7 +54,8 @@ if (is_post()) {
                     $task['employee_record_id'] ?? null,
                     strtolower($status) === 'completed' ? 'Task Completed' : 'Task Status Updated',
                     "Your task \"{$title}\" is now {$status}.",
-                    $task['employee_id'] ?? null
+                    $task['employee_id'] ?? null,
+                    'tasks'
                 );
             }
             flash('success', 'Task status updated.');
@@ -115,7 +116,8 @@ if (is_post()) {
                     $recordId,
                     $reassigned ? 'New Task Assigned' : 'Task Updated',
                     ($reassigned ? 'You have been assigned a task' : 'Your task was updated') . ": \"{$title}\"{$due}.",
-                    $empCode
+                    $empCode,
+                    'tasks'
                 );
             }
             flash('success', 'Task updated.');
@@ -129,7 +131,8 @@ if (is_post()) {
                 $created['employee_record_id'] ?? $recordId,
                 'New Task Assigned',
                 "You have been assigned a new task: \"{$title}\"{$due}.",
-                $empCode
+                $empCode,
+                'tasks'
             );
             flash('success', 'Task assigned' . ($notified ? ' and employee notified' : '') . '.');
             if (!$notified) flash('info', 'Task assigned, but the notification could not be sent.');

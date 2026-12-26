@@ -249,6 +249,12 @@ try {
             'photo_url'          => $photo,
         ];
         $created = store()->create('visits', api_pick_columns('visits', $data));
+        $who = trim((string) ($emp['full_name'] ?? '') . (((string) ($emp['employee_id'] ?? '')) !== '' ? ' (' . $emp['employee_id'] . ')' : ''));
+        notify_admins(
+            'New School Visit',
+            ($who !== '' ? $who : 'An employee') . ' submitted a school visit for ' . $school . '.',
+            'visits'
+        );
         api_json(api_visit_payload($created, $emp), 201);
     }
 
@@ -267,6 +273,13 @@ try {
             'visit_status' => api_str(api_field('visit_status')),
         ]);
         $updated = store()->update('visits', $id, $patch);
+        $who = trim((string) ($emp['full_name'] ?? '') . (((string) ($emp['employee_id'] ?? '')) !== '' ? ' (' . $emp['employee_id'] . ')' : ''));
+        $visitSchool = trim((string) ($updated['school_name'] ?? ''));
+        notify_admins(
+            'School Visit Updated',
+            ($who !== '' ? $who : 'An employee') . ' updated a school visit' . ($visitSchool !== '' ? ' for ' . $visitSchool : '') . '.',
+            'visits'
+        );
         api_json(api_visit_payload($updated, $emp));
     }
 
@@ -380,7 +393,11 @@ try {
             $saved = store()->create('attendance', api_pick_columns('attendance', $create));
         }
         $who = trim((string) ($emp['full_name'] ?? '') . (((string) ($emp['employee_id'] ?? '')) !== '' ? ' (' . $emp['employee_id'] . ')' : ''));
-        notify_admins($isOut ? 'Employee Check-Out' : 'Employee Check-In', $who . ($isOut ? ' checked out at ' : ' checked in at ') . date('H:i') . '.');
+        notify_admins(
+            $isOut ? 'Employee Check-Out' : 'Employee Check-In',
+            $who . ($isOut ? ' checked out at ' : ' checked in at ') . date('H:i') . '.',
+            'attendance'
+        );
         api_json(api_attendance_payload($saved, $emp), 201);
     }
 
@@ -414,7 +431,11 @@ try {
         if ($data['leave_type'] === '' || $data['from_date'] === '') api_error('Leave type and from date are required.', 400, 'MISSING_FIELDS');
         $created = store()->create('leaves', api_pick_columns('leaves', $data));
         $who = trim((string) ($emp['full_name'] ?? '') . (((string) ($emp['employee_id'] ?? '')) !== '' ? ' (' . $emp['employee_id'] . ')' : ''));
-        notify_admins('New Leave Request', ($who !== '' ? $who : 'An employee') . ' requested ' . $data['leave_type'] . ' leave from ' . $data['from_date'] . ' to ' . ($data['to_date'] ?: $data['from_date']) . '.');
+        notify_admins(
+            'New Leave Request',
+            ($who !== '' ? $who : 'An employee') . ' requested ' . $data['leave_type'] . ' leave from ' . $data['from_date'] . ' to ' . ($data['to_date'] ?: $data['from_date']) . '.',
+            'leaves'
+        );
         api_json([
             'id' => (string) ($created['id'] ?? ''),
             'leave_type' => (string) ($created['leave_type'] ?? ''),
@@ -444,6 +465,7 @@ try {
             'body' => (string) ($updated['body'] ?? ''),
             'is_read' => true,
             'created_at' => (string) ($updated['created_at'] ?? ''),
+            'link' => notification_link($updated),
         ]);
     }
 
@@ -457,6 +479,7 @@ try {
             'is_read' => !empty($n['is_read']),
             'created_at' => (string) ($n['created_at'] ?? ''),
             'route' => '/notifications',
+            'link' => notification_link($n),
         ], $rows);
         api_json(api_paginate($out, api_int(api_field('page', 1), 1), api_int(api_field('pageSize', 100), 100)));
     }

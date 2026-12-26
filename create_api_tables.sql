@@ -75,3 +75,5 @@ CREATE TABLE IF NOT EXISTS designations (
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   INDEX idx_designations_department (department_id)
 ) ENGINE=InnoDB;
+
+ALTER TABLE notifications ADD COLUMN IF NOT EXISTS link VARCHAR(255) DEFAULT NULL;

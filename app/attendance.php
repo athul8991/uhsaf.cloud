@@ -23,7 +23,8 @@ if (is_post()) {
                     $attendanceRow['employee_record_id'] ?? null,
                     'Attendance Status Updated',
                     'Your attendance status for ' . date('Y-m-d') . ' was updated to ' . $status . '.',
-                    $attendanceRow['employee_id'] ?? null
+                    $attendanceRow['employee_id'] ?? null,
+                    'attendance'
                 );
             }
             flash('success', 'Attendance status updated.');
@@ -62,7 +63,7 @@ if (is_post()) {
                 'status'             => 'Checked In',
                 'employee_record_id' => (string) $recId,
             ]);
-            notify_admins('Employee Check-In', $who . ' checked in at ' . date('H:i') . '.');
+            notify_admins('Employee Check-In', $who . ' checked in at ' . date('H:i') . '.', 'attendance');
             flash('success', 'Checked in successfully.');
         } elseif ($action === 'checkout') {
             if (!$existing) throw new RuntimeException('No check-in found for today.');
@@ -71,7 +72,7 @@ if (is_post()) {
                 'check_out_address' => trim((string) post('address', '')),
                 'status'            => 'Checked Out',
             ]);
-            notify_admins('Employee Check-Out', $who . ' checked out at ' . date('H:i') . '.');
+            notify_admins('Employee Check-Out', $who . ' checked out at ' . date('H:i') . '.', 'attendance');
             flash('success', 'Checked out successfully.');
         }
         redirect('attendance');
@@ -268,11 +269,7 @@ render_header('Attendance', 'attendance');
               '_att_out' => fmt_time($r['check_out_at'] ?? null),
               '_att_addr_in' => $r['address'] ?? '',
               '_att_addr_out' => $r['check_out_address'] ?? '',
-              '_att_photo_in' => $photo,
               '_att_photo_out' => $photoOut,
-              'id' => $r['attendance_id'] ?? '',
-              'status' => $r['status'] ?? 'Active',
-              '_att_can_edit' => (is_admin() && !empty($r['attendance_id'])) ? '1' : '0',
           ], ['reset' => 1, 'title' => 'Attendance Details']) ?>>View</button>
         </td>
       </tr>
@@ -320,26 +317,16 @@ render_header('Attendance', 'attendance');
         <div class="field"><div style="font-size:12px;color:var(--text-muted)">Date</div><div id="_att_date"></div></div>
         <div class="field"><div style="font-size:12px;color:var(--text-muted)">Check In</div><div id="_att_in"></div></div>
         <div class="field"><div style="font-size:12px;color:var(--text-muted)">Check Out</div><div id="_att_out"></div></div>
-        <div class="field full"><div style="font-size:12px;color:var(--text-muted)">Check-in Address</div><div id="_att_addr_in"></div></div>
-        <div class="field full"><div style="font-size:12px;color:var(--text-muted)">Check-out Address</div><div id="_att_addr_out"></div></div>
-        <div class="field"><div style="font-size:12px;color:var(--text-muted)">Check-in Photo</div><img id="_att_photo_in" data-view-image alt="Check-in photo" style="max-width:100%;max-height:260px;border-radius:10px;display:none;object-fit:cover;border:1px solid var(--line)"><div id="_att_photo_in_empty" style="color:var(--text-muted)">-</div></div>
-        <div class="field"><div style="font-size:12px;color:var(--text-muted)">Check-out Photo</div><img id="_att_photo_out" data-view-image alt="Check-out photo" style="max-width:100%;max-height:260px;border-radius:10px;display:none;object-fit:cover;border:1px solid var(--line)"><div id="_att_photo_out_empty" style="color:var(--text-muted)">-</div></div>
+        <div class="field full" id="_att_addr_in_wrap"><div style="font-size:12px;color:var(--text-muted)">Check-in Address</div><div id="_att_addr_in"></div></div>
+        <div class="field full" id="_att_addr_out_wrap" style="display:none"><div style="font-size:12px;color:var(--text-muted)">Check-out Address</div><div id="_att_addr_out"></div></div>
+        <div class="field full" id="_att_photo_out_wrap" style="display:none">
+          <div style="font-size:12px;color:var(--text-muted)">Check-out Photo</div>
+          <img id="_att_photo_out" data-view-image alt="Check-out photo" style="max-width:100%;max-height:320px;border-radius:10px;display:none;object-fit:cover;border:1px solid var(--line)">
+          <div id="_att_photo_out_empty" style="color:var(--text-muted)">-</div>
+        </div>
       </div>
     </div>
     <footer>
-      <?php if (is_admin()): ?>
-      <form method="post" action="<?= h(page_url('attendance')) ?>" id="att-status-form" style="display:none;gap:8px;align-items:center;margin-right:auto">
-        <?= csrf_field() ?>
-        <input type="hidden" name="action" value="set_status">
-        <input type="hidden" name="id" id="_att_id" value="">
-        <select name="status" id="_att_status_select" style="min-width:140px">
-          <?php foreach (['Active','Inactive','Leave','Checked In','Checked Out'] as $st): ?>
-            <option value="<?= h($st) ?>"><?= h($st) ?></option>
-          <?php endforeach; ?>
-        </select>
-        <button class="btn sm primary" type="submit">Save Status</button>
-      </form>
-      <?php endif; ?>
       <button class="btn ghost" type="button" data-close-modal="att-view-modal">Close</button>
     </footer>
   </div>
@@ -352,20 +339,22 @@ document.addEventListener('click', function (e) {
   let fill = {};
   try { fill = JSON.parse(btn.dataset.fill || '{}'); } catch (_) {}
   setTimeout(function () {
-    [['in', fill._att_photo_in], ['out', fill._att_photo_out]].forEach(function (pair) {
-      const img = document.getElementById('_att_photo_' + pair[0]);
-      const empty = document.getElementById('_att_photo_' + pair[0] + '_empty');
-      const src = String(pair[1] || '').trim();
-      if (img) { img.src = src; img.style.display = src ? 'block' : 'none'; }
-      if (empty) empty.style.display = src ? 'none' : 'block';
-    });
-    const form = document.getElementById('att-status-form');
-    const id = document.getElementById('_att_id');
-    const sel = document.getElementById('_att_status_select');
-    const canEdit = String(fill._att_can_edit || '') === '1' && String(fill.id || '') !== '';
-    if (form) form.style.display = canEdit ? 'flex' : 'none';
-    if (id) id.value = canEdit ? String(fill.id || '') : '';
-    if (sel && fill.status) sel.value = String(fill.status);
+    const outTime = String(fill._att_out || '').trim();
+    const outAddr = String(fill._att_addr_out || '').trim();
+    const outPhoto = String(fill._att_photo_out || '').trim();
+    const checkedOut = outTime !== '' && outTime !== '-';
+
+    const addrOutWrap = document.getElementById('_att_addr_out_wrap');
+    if (addrOutWrap) addrOutWrap.style.display = checkedOut ? '' : 'none';
+    const photoOutWrap = document.getElementById('_att_photo_out_wrap');
+    if (photoOutWrap) photoOutWrap.style.display = checkedOut ? '' : 'none';
+
+    const img = document.getElementById('_att_photo_out');
+    const empty = document.getElementById('_att_photo_out_empty');
+    if (img) { img.src = outPhoto; img.style.display = outPhoto ? 'block' : 'none'; }
+    if (empty) empty.style.display = outPhoto ? 'none' : 'block';
+
+
   }, 0);
 });
 </script>

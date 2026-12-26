@@ -33,9 +33,10 @@ if (is_post()) {
             $employeeId = my_employee_code();
         }
 
+        $schoolName = trim((string) post('school_name', ''));
         noco()->create('visits', [
             'visit_date'          => post('visit_date', '') ?: date('Y-m-d'),
-            'school_name'         => trim((string) post('school_name', '')),
+            'school_name'         => $schoolName,
             'school_code'         => trim((string) post('school_code', '')),
             'area'                => trim((string) post('area', '')),
             'city'                => trim((string) post('city', '')),
@@ -46,6 +47,12 @@ if (is_post()) {
             'employee_name'       => $employeeName,
             'employee_record_id'  => $recId ? (string) $recId : null,
         ]);
+        $who = trim($employeeName . ($employeeId !== '' ? " ($employeeId)" : ''));
+        notify_admins(
+            'New School Visit',
+            ($who !== '' ? $who : 'An employee') . ' submitted a school visit for ' . ($schoolName !== '' ? $schoolName : 'a school') . '.',
+            'visits'
+        );
         flash('success', 'School visit saved.');
         redirect('visits');
     } catch (Throwable $e) {
@@ -212,11 +219,16 @@ document.addEventListener('click', function (e) {
   let fill = {};
   try { fill = JSON.parse(btn.dataset.fill || '{}'); } catch (_) {}
   setTimeout(function () {
+    Object.keys(fill).forEach(function (k) {
+      if (k.indexOf('_vv_') !== 0 || k === '_vv_photo') return;
+      const el = document.getElementById(k);
+      if (el) el.textContent = String(fill[k] || '-');
+    });
     const src = String(fill._vv_photo || '').trim();
     const img = document.getElementById('_vv_photo');
     const empty = document.getElementById('_vv_photo_empty');
-    if (img) { img.src = src; img.style.display = src ? 'block' : 'none'; }
-    if (empty) empty.style.display = src ? 'none' : 'block';
+    if (img) { img.src = src; img.style.display = src ? 'block' : 'none'; img.onerror = function () { img.style.display = 'none'; if (empty) { empty.style.display = 'block'; empty.textContent = 'Photo not found'; } }; }
+    if (empty) { empty.style.display = src ? 'none' : 'block'; empty.textContent = '-'; }
   }, 0);
 });
 </script>

@@ -210,7 +210,7 @@ final class Store
             'attendance' => ['employee_record_id','employee_id','employee_name','date','check_in_at','check_out_at','working_hours','address','check_out_address','status','photo_url','check_out_photo_url','gps_lat','gps_lng','gps_accuracy'],
             'visits' => ['employee_record_id','employee_id','employee_name','visit_date','school_name','school_code','school_phone','area','city','purpose','outcome','visit_status','applications_distributed','total_strength','coordinator_name','coordinator_number','photo_url','gps_lat','gps_lng','gps_accuracy','distance_from_previous_km','minutes_since_previous_visit','conductor','coordinator_designation','favourite_date_1','favourite_date_2','favourite_date_3','remarks'],
             'schools' => ['school_code','school_name','city','area','total_strength','coordinator_name','coordinator_number','coordinator_designation','favourite_date_1','favourite_date_2','favourite_date_3','status','employee_record_id','employee_id','employee_name'],
-            'notifications' => ['employee_record_id','title','body','is_read','created_at'],
+            'notifications' => ['employee_record_id','title','body','link','is_read','created_at'],
             'registrations' => ['school_id','school_name','student_name','class','district','area','event_name','phone_number','amount'],
             'events' => ['event_name','event_date','event_time','location','host_name','employee_record_id','employee_id','employee_name','feedback','feedback_by','feedback_at'],
             'our_events' => ['event_name','event_time','who','status','created_by'],

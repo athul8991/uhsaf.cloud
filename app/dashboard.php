@@ -87,7 +87,7 @@ render_header('Dashboard', 'dashboard.php');
     <?php
       $items = [];
       foreach (array_slice($notifs, 0, 5) as $n) {
-          $items[] = ['title' => (string) ($n['title'] ?? 'Notification'), 'sub' => (string) ($n['body'] ?? ''), 'time' => fmt_date($n['created_at'] ?? null)];
+          $items[] = ['title' => (string) ($n['title'] ?? 'Notification'), 'sub' => (string) ($n['body'] ?? ''), 'time' => fmt_date($n['created_at'] ?? null), 'href' => notification_link($n)];
       }
       foreach (array_slice($leaves, 0, 3) as $l) {
           $items[] = ['title' => 'Leave · ' . ($l['employee_name'] ?? 'Employee'), 'sub' => ($l['leave_type'] ?? '') . ' ' . fmt_date($l['from_date'] ?? null) . ' – ' . fmt_date($l['to_date'] ?? null), 'time' => (string) ($l['status'] ?? '')];
@@ -96,7 +96,7 @@ render_header('Dashboard', 'dashboard.php');
     <?php if (!$items): ?><div class="empty"><span class="em-ico">✉</span>No recent activity.</div><?php endif; ?>
     <div class="activity">
       <?php foreach ($items as $i): ?>
-        <div class="item"><span class="dot"></span><div><strong><?= h($i['title']) ?></strong><span><?= h($i['sub']) ?> · <?= h($i['time']) ?></span></div></div>
+        <div class="item"><span class="dot"></span><div><?php if (!empty($i['href'])): ?><a href="<?= h($i['href']) ?>"><strong><?= h($i['title']) ?></strong></a><?php else: ?><strong><?= h($i['title']) ?></strong><?php endif; ?><span><?= h($i['sub']) ?> · <?= h($i['time']) ?></span></div></div>
       <?php endforeach; ?>
     </div>
   </section>
