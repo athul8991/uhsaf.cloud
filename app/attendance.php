@@ -250,7 +250,7 @@ render_header('Attendance', 'attendance');
   <div class="empty"><span class="em-ico">*</span>No attendance records found for today.</div>
 <?php else: ?>
   <table>
-    <thead><tr><th>Employee ID</th><th>Employee Name</th><th>Check In</th><th>Check Out</th><th>Status</th><th>Photo</th><?php if (is_admin()): ?><th>Action</th><?php endif; ?></tr></thead>
+    <thead><tr><th>Employee ID</th><th>Employee Name</th><th>Check In</th><th>Check Out</th><th>Status</th><th>Action</th></tr></thead>
     <tbody>
     <?php foreach ($display as $r): $photo = trim((string) ($r['photo_url'] ?? '')); $photoOut = trim((string) ($r['check_out_photo_url'] ?? '')); ?>
       <tr>
@@ -260,39 +260,21 @@ render_header('Attendance', 'attendance');
         <td><?= h(fmt_time($r['check_out_at'] ?? null)) ?></td>
         <td><?= badge($r['status'] ?: '-') ?></td>
         <td>
-          <?php if ($photo !== '' || $photoOut !== ''): ?>
-            <button class="btn sm ghost" <?= modal_open_attrs('att-view-modal', [
-                '_att_name' => ($r['employee_name'] ?? '-') . ' (' . ($r['employee_code'] ?? '-') . ')',
-                '_att_status' => $r['status'] ?? '-',
-                '_att_date' => $today,
-                '_att_in' => fmt_time($r['check_in_at'] ?? null),
-                '_att_out' => fmt_time($r['check_out_at'] ?? null),
-                '_att_addr_in' => $r['address'] ?? '',
-                '_att_addr_out' => $r['check_out_address'] ?? '',
-                '_att_photo_in' => $photo,
-                '_att_photo_out' => $photoOut,
-            ], ['reset' => 1, 'title' => 'Attendance Details']) ?>>View</button>
-          <?php else: ?>-<?php endif; ?>
+          <button class="btn sm ghost" <?= modal_open_attrs('att-view-modal', [
+              '_att_name' => ($r['employee_name'] ?? '-') . ' (' . ($r['employee_code'] ?? '-') . ')',
+              '_att_status' => $r['status'] ?? '-',
+              '_att_date' => $today,
+              '_att_in' => fmt_time($r['check_in_at'] ?? null),
+              '_att_out' => fmt_time($r['check_out_at'] ?? null),
+              '_att_addr_in' => $r['address'] ?? '',
+              '_att_addr_out' => $r['check_out_address'] ?? '',
+              '_att_photo_in' => $photo,
+              '_att_photo_out' => $photoOut,
+              'id' => $r['attendance_id'] ?? '',
+              'status' => $r['status'] ?? 'Active',
+              '_att_can_edit' => (is_admin() && !empty($r['attendance_id'])) ? '1' : '0',
+          ], ['reset' => 1, 'title' => 'Attendance Details']) ?>>View</button>
         </td>
-        <?php if (is_admin()): ?>
-          <td>
-            <?php if (!empty($r['attendance_id'])): ?>
-              <form method="post" action="<?= h(page_url('attendance')) ?>" style="display:flex;gap:6px;align-items:center">
-                <?= csrf_field() ?>
-                <input type="hidden" name="action" value="set_status">
-                <input type="hidden" name="id" value="<?= h($r['attendance_id']) ?>">
-                <select name="status" style="min-width:120px">
-                  <?php foreach (['Active','Inactive','Leave','Checked In','Checked Out'] as $st): ?>
-                    <option value="<?= h($st) ?>" <?= strtolower((string)$r['status']) === strtolower($st) ? 'selected' : '' ?>><?= h($st) ?></option>
-                  <?php endforeach; ?>
-                </select>
-                <button class="btn sm ghost" type="submit">Save</button>
-              </form>
-            <?php else: ?>
-              <span style="color:var(--text-muted);font-size:12px"><?= $r['on_leave'] ? 'On leave' : 'No check-in' ?></span>
-            <?php endif; ?>
-          </td>
-        <?php endif; ?>
       </tr>
     <?php endforeach; ?>
     </tbody>
@@ -344,7 +326,22 @@ render_header('Attendance', 'attendance');
         <div class="field"><div style="font-size:12px;color:var(--text-muted)">Check-out Photo</div><img id="_att_photo_out" data-view-image alt="Check-out photo" style="max-width:100%;max-height:260px;border-radius:10px;display:none;object-fit:cover;border:1px solid var(--line)"><div id="_att_photo_out_empty" style="color:var(--text-muted)">-</div></div>
       </div>
     </div>
-    <footer><button class="btn ghost" type="button" data-close-modal="att-view-modal">Close</button></footer>
+    <footer>
+      <?php if (is_admin()): ?>
+      <form method="post" action="<?= h(page_url('attendance')) ?>" id="att-status-form" style="display:none;gap:8px;align-items:center;margin-right:auto">
+        <?= csrf_field() ?>
+        <input type="hidden" name="action" value="set_status">
+        <input type="hidden" name="id" id="_att_id" value="">
+        <select name="status" id="_att_status_select" style="min-width:140px">
+          <?php foreach (['Active','Inactive','Leave','Checked In','Checked Out'] as $st): ?>
+            <option value="<?= h($st) ?>"><?= h($st) ?></option>
+          <?php endforeach; ?>
+        </select>
+        <button class="btn sm primary" type="submit">Save Status</button>
+      </form>
+      <?php endif; ?>
+      <button class="btn ghost" type="button" data-close-modal="att-view-modal">Close</button>
+    </footer>
   </div>
 </div>
 
@@ -362,6 +359,13 @@ document.addEventListener('click', function (e) {
       if (img) { img.src = src; img.style.display = src ? 'block' : 'none'; }
       if (empty) empty.style.display = src ? 'none' : 'block';
     });
+    const form = document.getElementById('att-status-form');
+    const id = document.getElementById('_att_id');
+    const sel = document.getElementById('_att_status_select');
+    const canEdit = String(fill._att_can_edit || '') === '1' && String(fill.id || '') !== '';
+    if (form) form.style.display = canEdit ? 'flex' : 'none';
+    if (id) id.value = canEdit ? String(fill.id || '') : '';
+    if (sel && fill.status) sel.value = String(fill.status);
   }, 0);
 });
 </script>
