@@ -117,6 +117,7 @@ render_header('School Visits', 'visits');
 
 <div class="table-wrap">
 <?php if (!$rows): ?><div class="empty"><span class="em-ico">*</span>No visits found.</div><?php else: ?>
+<?php  echo $rows ?>
   <table>
     <thead><tr><th>Date</th><th>School</th><th>School Code</th><th>City / Area</th><th>Employee</th><th>Status</th><th>Remarks</th><th>Action</th></tr></thead>
     <tbody>
