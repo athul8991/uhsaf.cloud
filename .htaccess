@@ -24,6 +24,11 @@ RewriteCond %{REQUEST_FILENAME} -f [OR]
 RewriteCond %{REQUEST_FILENAME} -d
 RewriteRule ^ - [L]
 
+# Uploaded files are stored in public/uploads but referenced as /uploads/...
+# (handles docroot=root deployments; when docroot=public the existing-file rule above applies)
+RewriteCond %{REQUEST_FILENAME} !-f
+RewriteRule ^uploads/(.+)$ public/uploads/$1 [L,NC]
+
 # Portal polling endpoint
 RewriteRule ^api/notifications-count$ app/api/notifications-count.php [L,NC,QSA]
 
