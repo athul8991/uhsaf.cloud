@@ -302,7 +302,7 @@ final class Store
     private function allowed(string $resource): array
     {
         static $cols = [
-            'employees' => ['employee_id','full_name','email','phone','department_name','designation_name','joining_date','status','aadhaar_file','pan_file','certificate_file','background_verification'],
+            'employees' => ['employee_id','full_name','email','phone','department_name','designation_name','joining_date','status','aadhaar_file','pan_file','certificate_file','background_verification','background_verification_notes'],
             'tasks' => ['title','description','priority','status','due_date','assigned_date','completed_date','employee_record_id','employee_id','employee_name','assigned_by_name','remarks'],
             'leaves' => ['employee_record_id','employee_id','employee_name','leave_type','from_date','to_date','reason','status','approval_date','comments','approved_by_name'],
             'attendance' => ['employee_record_id','employee_id','employee_name','date','check_in_at','check_out_at','working_hours','address','check_out_address','status','photo_url','check_out_photo_url','gps_lat','gps_lng','gps_accuracy'],

@@ -29,6 +29,7 @@ if (is_post()) {
             'joining_date'      => trim((string) post('joining_date', '')) ?: null,
             'status'            => trim((string) post('status', 'Active')),
             'background_verification' => trim((string) post('background_verification', '')) ?: null,
+            'background_verification_notes' => trim((string) post('background_verification_notes', '')) ?: null,
         ];
         foreach (['aadhaar_file' => 'aadhaar_file', 'pan_file' => 'pan_file', 'certificate_file' => 'certificate_file'] as $field => $column) {
             $path = save_uploaded_document($field, ['application/pdf']);
@@ -219,6 +220,7 @@ render_header('Employees', 'employees');
               'joining_date' => substr((string) ($e['joining_date'] ?? ''), 0, 10),
               'status' => $e['status'] ?? 'Active', 'username' => '', 'password' => '', 'password_confirm' => '',
               'background_verification' => $e['background_verification'] ?? '',
+              'background_verification_notes' => $e['background_verification_notes'] ?? '',
           ]; ?>
           <button class="btn sm ghost" <?= modal_open_attrs('emp-modal', $empFill, ['reset' => 1, 'mode' => 'edit', 'title' => 'Edit Employee', 'submit-label' => 'Save Employee']) ?>>Edit</button>
           <button class="btn sm ghost" <?= modal_open_attrs('emp-modal', $empFill, ['reset' => 1, 'mode' => 'reset', 'title' => 'Reset Employee Password', 'submit-label' => 'Reset Password', 'focus' => 'emp-new-password']) ?>>Reset Password</button>
@@ -278,6 +280,9 @@ render_header('Employees', 'employees');
               <option value="<?= h($bv) ?>"><?= h($bv) ?></option>
             <?php endforeach; ?>
           </select>
+        </label>
+        <label class="field full">Background verification details
+          <textarea name="background_verification_notes" rows="3" placeholder="Enter background verification notes/details..."></textarea>
         </label>
 
         <div class="field full" style="margin-top:4px;color:var(--text-muted);font-size:12px">Employee login / reset password (optional). Enter a new password to create or reset the portal login for this employee; leave blank to keep the current password.</div>
