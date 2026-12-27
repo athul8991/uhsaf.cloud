@@ -228,10 +228,20 @@ document.addEventListener('click', function (e) {
       if (el) el.textContent = String(fill[k] || '-');
     });
     const src = String(fill._vv_photo || '').trim();
+    const photoSrc = src && !/^https?:|^data:|^\//i.test(src) ? '/' + src : src;
     const img = document.getElementById('_vv_photo');
     const empty = document.getElementById('_vv_photo_empty');
-    if (img) { img.src = src; img.style.display = src ? 'block' : 'none'; img.onerror = function () { img.style.display = 'none'; if (empty) { empty.style.display = 'block'; empty.textContent = 'Photo not found'; } }; }
-    if (empty) { empty.style.display = src ? 'none' : 'block'; empty.textContent = '-'; }
+    if (img) {
+      if (photoSrc) {
+        img.onerror = function () { img.style.display = 'none'; if (empty) { empty.style.display = 'block'; empty.textContent = 'Photo not found'; } };
+        img.src = photoSrc;
+        img.style.display = 'block';
+      } else {
+        img.removeAttribute('src');
+        img.style.display = 'none';
+      }
+    }
+    if (empty) { empty.style.display = photoSrc ? 'none' : 'block'; empty.textContent = '-'; }
   }, 0);
 });
 </script>

@@ -35,6 +35,8 @@ if (is_post()) {
             $path = save_uploaded_document($field, ['application/pdf']);
             if ($path !== null) $data[$column] = $path;
         }
+        $profileImage = save_uploaded_document('profile_image', ['image/jpeg', 'image/png', 'image/webp'], 5 * 1024 * 1024);
+        if ($profileImage !== null) $data['profile_image'] = $profileImage;
         if ($data['full_name'] === '') throw new RuntimeException('Full name is required.');
         $id = (string) post('id', '');
         $password = (string) post('password', '');
@@ -202,11 +204,20 @@ render_header('Employees', 'employees');
 <div class="table-wrap">
 <?php if (!$rows): ?><div class="empty"><span class="em-ico">*</span>No employees found.</div><?php else: ?>
   <table>
-    <thead><tr><th>Code</th><th>Name</th><th>Email</th><th>Phone</th><th>Joining</th><th>Status</th><th>Actions</th></tr></thead>
+    <thead><tr><th>Code</th><th>Photo</th><th>Name</th><th>Email</th><th>Phone</th><th>Joining</th><th>Status</th><th>Actions</th></tr></thead>
     <tbody>
-    <?php foreach ($rows as $e): ?>
+    <?php foreach ($rows as $e): $profile = trim((string) ($e['profile_image'] ?? '')); $profileSrc = $profile !== '' && !preg_match('#^(?:https?:|data:|/)#i', $profile) ? '/' . $profile : $profile; ?>
       <tr>
         <td><strong><?= h($e['employee_id'] ?: '-') ?></strong></td>
+        <td>
+          <?php if ($profileSrc !== ''): ?>
+            <img src="<?= h($profileSrc) ?>" alt="Profile" style="width:38px;height:38px;border-radius:50%;object-fit:cover;border:1px solid var(--line);background:#fff">
+          <?php else: ?>
+            <div style="width:38px;height:38px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:rgba(15,118,110,.12);color:#0f766e;font-weight:700;font-size:13px;border:1px solid var(--line)">
+              <?= h(strtoupper(u_substr((string) ($e['full_name'] ?? 'E'), 0, 1) ?: 'E')) ?>
+            </div>
+          <?php endif; ?>
+        </td>
         <td><?= h($e['full_name'] ?: '-') ?></td>
         <td><?= h($e['email'] ?: '-') ?></td>
         <td><?= h($e['phone'] ?: '-') ?></td>
@@ -247,6 +258,7 @@ render_header('Employees', 'employees');
       <div class="body"><div class="form-grid">
         <label class="field">Full name <input name="full_name" required value=""></label>
         <label class="field">Employee ID <input name="employee_id" placeholder="UHSAF001" value=""></label>
+        <label class="field full">Profile image <input name="profile_image" type="file" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp"><div style="margin-top:4px;color:var(--text-muted);font-size:11px">JPG/PNG/WEBP. Leave blank to keep current photo.</div></label>
         <label class="field">Email <input name="email" type="email" value=""></label>
         <label class="field">Phone <input name="phone" value=""></label>
         <label class="field">Department

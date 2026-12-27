@@ -351,8 +351,18 @@ document.addEventListener('click', function (e) {
 
     const img = document.getElementById('_att_photo_out');
     const empty = document.getElementById('_att_photo_out_empty');
-    if (img) { img.src = outPhoto; img.style.display = outPhoto ? 'block' : 'none'; }
-    if (empty) empty.style.display = outPhoto ? 'none' : 'block';
+    const photoSrc = outPhoto && !/^https?:|^data:|^\//i.test(outPhoto) ? '/' + outPhoto : outPhoto;
+    if (img) {
+      if (photoSrc) {
+        img.onerror = function () { img.style.display = 'none'; if (empty) empty.style.display = 'block'; };
+        img.src = photoSrc;
+        img.style.display = 'block';
+      } else {
+        img.removeAttribute('src');
+        img.style.display = 'none';
+      }
+    }
+    if (empty) empty.style.display = photoSrc ? 'none' : 'block';
 
 
   }, 0);
