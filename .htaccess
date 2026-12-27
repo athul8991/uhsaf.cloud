@@ -1,22 +1,25 @@
+
 Options -Indexes
 RewriteEngine On
 
-# Old backup implementations and repository data must not be reachable over HTTP.
+# Block old backups and repository data
 RewriteRule ^(?:\.git|bkp-old)(?:/|$) - [F,L,NC]
 RewriteRule ^(?:app/)?tasks-(?:dl|bkp(?:[[:space:]]+copy)?)(?:\.php)?$ - [F,L,NC]
 
-# Block sensitive files from direct web access
+# Block sensitive files
 <FilesMatch "(^\.env|\.sql$|\.md$|^config\.php$|^config\.local\.php$)$">
-  <IfModule mod_authz_core.c>
-    Require all denied
-  </IfModule>
-  <IfModule !mod_authz_core.c>
-    Deny from all
-  </IfModule>
+    <IfModule mod_authz_core.c>
+        Require all denied
+    </IfModule>
+    <IfModule !mod_authz_core.c>
+        Deny from all
+    </IfModule>
 </FilesMatch>
-# Allow favicon directly
+
+# Allow favicon
 RewriteRule ^favicon\.ico$ - [L]
-# Serve existing files/directories as-is
+
+# Serve existing files and directories directly
 RewriteCond %{REQUEST_FILENAME} -f [OR]
 RewriteCond %{REQUEST_FILENAME} -d
 RewriteRule ^ - [L]
@@ -24,10 +27,10 @@ RewriteRule ^ - [L]
 # Portal polling endpoint
 RewriteRule ^api/notifications-count$ app/api/notifications-count.php [L,NC,QSA]
 
-# Mobile app REST API: /api/* -> app/api/index.php
+# Mobile app REST API
 RewriteRule ^api/.*$ app/api/index.php [L,NC,QSA]
 
-# Clean app routes: /dashboard -> app/dashboard.php
+# Clean app routes
 RewriteRule ^([a-z0-9_-]+)$ app/$1.php [L,NC,QSA]
 
 # Fallback front controller

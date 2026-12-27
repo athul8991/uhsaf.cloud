@@ -80,6 +80,8 @@ final class Store
         'users'         => 'users',
         'api_tokens'    => 'api_tokens',
         'crash_reports' => 'crash_reports',
+        'grievances'    => 'grievances',
+        'device_tokens' => 'device_tokens',
     ];
 
     private function table(string $resource): string
@@ -290,6 +292,8 @@ final class Store
             'super_admins' => 'id DESC',
             'admins' => 'id DESC',
             'users' => 'id DESC',
+            'grievances' => 'id DESC',
+            'device_tokens' => 'id DESC',
         ];
         if ($sort === '-createdAt' || $sort === '-id') return 'ORDER BY id DESC';
         return 'ORDER BY ' . ($map[$resource] ?? 'id DESC');
@@ -315,6 +319,8 @@ final class Store
             'users' => ['name','email','username','password_hash','role','employee_id','status'],
             'api_tokens' => ['user_id','account_table','token_hash','last_used_at','revoked_at','revoked_reason'],
             'crash_reports' => ['name','email','issue','employee_record_id','employee_id'],
+            'grievances' => ['employee_record_id','employee_id','employee_name','subject','message','status','admin_remarks','remarked_by','remarked_at'],
+            'device_tokens' => ['employee_record_id','employee_id','token','platform'],
         ];
         return $cols[$resource] ?? [];
     }

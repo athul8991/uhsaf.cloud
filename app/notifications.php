@@ -112,6 +112,7 @@ render_header('Notifications', 'notifications.php');
               <option value="schools">Schools</option>
               <option value="events">Events</option>
               <option value="our-events">Our Events</option>
+              <option value="grievances">Grievances</option>
               <option value="employees">Employees</option>
               <option value="departments">Departments</option>
               <option value="registrations">Registrations</option>

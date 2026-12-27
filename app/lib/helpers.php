@@ -221,7 +221,7 @@ function notification_link(array $n): string
 {
     $allowed = [
         'dashboard', 'tasks', 'leaves', 'attendance', 'visits', 'schools',
-        'events', 'our-events', 'employees', 'departments', 'registrations', 'notifications',
+        'events', 'our-events', 'employees', 'departments', 'registrations', 'notifications', 'grievances',
     ];
     $link = trim((string) ($n['link'] ?? ''));
     if ($link !== '' && !str_starts_with($link, '//')) {
@@ -234,6 +234,7 @@ function notification_link(array $n): string
     if (str_contains($text, 'visit')) return page_url('visits');
     if (str_contains($text, 'check-in') || str_contains($text, 'check out') || str_contains($text, 'checkout') || str_contains($text, 'attendance')) return page_url('attendance');
     if (str_contains($text, 'task')) return page_url('tasks');
+    if (str_contains($text, 'grievance')) return page_url('grievances');
     return page_url('notifications');
 }
 

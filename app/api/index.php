@@ -512,6 +512,76 @@ try {
         api_error('Only administrators can modify tasks in the web portal.', 403, 'FORBIDDEN');
     }
 
+    // ---------- Grievances (employee submits, admin reviews) ----------
+    if ($resource === 'grievances' && $method === 'GET') {
+        $emp = api_require_employee();
+        $rows = api_own_rows('grievances', $emp);
+        usort($rows, fn($a, $b) => strcmp((string) ($b['created_at'] ?? ''), (string) ($a['created_at'] ?? '')));
+        $out = array_map(fn($g) => [
+            'id' => (string) ($g['id'] ?? ''),
+            'subject' => (string) ($g['subject'] ?? ''),
+            'message' => (string) ($g['message'] ?? ''),
+            'status' => (string) ($g['status'] ?? 'Open'),
+            'admin_remarks' => (string) ($g['admin_remarks'] ?? ''),
+            'remarked_by' => (string) ($g['remarked_by'] ?? ''),
+            'remarked_at' => (string) ($g['remarked_at'] ?? ''),
+            'created_at' => (string) ($g['created_at'] ?? ''),
+        ], $rows);
+        api_json(api_paginate($out, api_int(api_field('page', 1), 1), api_int(api_field('pageSize', 100), 100)));
+    }
+
+    if ($resource === 'grievances' && $method === 'POST') {
+        $emp = api_require_employee();
+        $subject = api_str(api_field('subject'));
+        $message = api_str(api_field('message'));
+        if ($subject === '' || $message === '') api_error('Subject and message are required.', 400, 'MISSING_FIELDS');
+        $created = store()->create('grievances', api_pick_columns('grievances', [
+            'employee_record_id' => (string) ($emp['id'] ?? ''),
+            'employee_id' => (string) ($emp['employee_id'] ?? ''),
+            'employee_name' => (string) ($emp['full_name'] ?? ''),
+            'subject' => $subject,
+            'message' => $message,
+            'status' => 'Open',
+        ]));
+        $who = trim((string) ($emp['full_name'] ?? '') . (((string) ($emp['employee_id'] ?? '')) !== '' ? ' (' . $emp['employee_id'] . ')' : ''));
+        notify_admins('New Grievance', ($who !== '' ? $who : 'An employee') . ' submitted a grievance: ' . $subject . '.', 'grievances');
+        api_json([
+            'id' => (string) ($created['id'] ?? ''),
+            'subject' => (string) ($created['subject'] ?? $subject),
+            'message' => (string) ($created['message'] ?? $message),
+            'status' => (string) ($created['status'] ?? 'Open'),
+            'admin_remarks' => (string) ($created['admin_remarks'] ?? ''),
+            'remarked_by' => (string) ($created['remarked_by'] ?? ''),
+            'remarked_at' => (string) ($created['remarked_at'] ?? ''),
+            'created_at' => (string) ($created['created_at'] ?? ''),
+        ], 201);
+    }
+
+    // ---------- Device token registration (FCM push) ----------
+    if ($resource === 'device-tokens' && $method === 'POST') {
+        $emp = api_require_employee();
+        $token = api_str(api_field('token'));
+        $platform = api_str(api_field('platform'));
+        if ($token === '') api_error('Device token is required.', 400, 'MISSING_TOKEN');
+        $data = api_pick_columns('device_tokens', [
+            'employee_record_id' => (string) ($emp['id'] ?? ''),
+            'employee_id' => (string) ($emp['employee_id'] ?? ''),
+            'token' => $token,
+            'platform' => $platform,
+        ]);
+        try {
+            $existing = store()->list('device_tokens', ['token' => $token], 1);
+            if ($existing) {
+                store()->update('device_tokens', $existing[0]['id'], $data);
+            } else {
+                store()->create('device_tokens', $data);
+            }
+        } catch (Throwable $e) {
+            error_log('UHSAF device token save failed: ' . $e->getMessage());
+        }
+        api_json(['success' => true], 201);
+    }
+
     // ---------- Crash / issue reports ----------
     if ($resource === 'crash-reports' && $method === 'POST') {
         $user = api_require_user();

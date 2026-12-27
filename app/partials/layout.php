@@ -14,6 +14,7 @@ function render_header(string $title, string $active = '', array $extra = []): v
         ['visits', '&#9672;', 'School Visits', 'all'],
         ['events', '&#9733;', 'Events', 'admin'],
         ['our-events', '&#10022;','Event items', 'admin'],
+        ['grievances', '&#9997;', 'Grievances', 'all'],
         ['notifications', '&#9993;', 'Notifications', 'all'],
         ['employees', '&#9823;', 'Employees', 'admin'],
         ['schools', '&#8962;', 'Schools', 'admin'],
