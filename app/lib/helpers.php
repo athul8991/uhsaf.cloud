@@ -296,3 +296,40 @@ function notify_admins(string $title, string $body, ?string $link = null): void
         error_log('notify_admins failed: ' . $e->getMessage());
     }
 }
+
+/** Save an uploaded document (PDF/image) under public/uploads and return its public path. */
+function save_uploaded_document(string $field, array $allowedMimes = ['application/pdf'], int $maxBytes = 10 * 1024 * 1024): ?string
+{
+    if (empty($_FILES[$field]) || !is_array($_FILES[$field])) return null;
+    $file = $_FILES[$field];
+    $err = (int) ($file['error'] ?? UPLOAD_ERR_NO_FILE);
+    if ($err === UPLOAD_ERR_NO_FILE) return null;
+    if ($err !== UPLOAD_ERR_OK) throw new RuntimeException('Unable to upload ' . $field . '.');
+    $tmp = (string) ($file['tmp_name'] ?? '');
+    if ($tmp === '' || !is_uploaded_file($tmp)) throw new RuntimeException('Invalid upload for ' . $field . '.');
+    $size = (int) ($file['size'] ?? 0);
+    if ($size <= 0 || $size > $maxBytes) throw new RuntimeException('File too large for ' . $field . ' (max ' . (int) ($maxBytes / 1048576) . ' MB).');
+
+    $mime = '';
+    if (function_exists('finfo_open')) {
+        $f = finfo_open(FILEINFO_MIME_TYPE);
+        if ($f) { $mime = (string) finfo_file($f, $tmp); finfo_close($f); }
+    }
+    if ($mime === '' && function_exists('mime_content_type')) $mime = (string) mime_content_type($tmp);
+    if (!in_array($mime, $allowedMimes, true)) {
+        throw new RuntimeException('Invalid file type for ' . $field . '.');
+    }
+    $ext = match ($mime) {
+        'application/pdf' => 'pdf',
+        'image/jpeg' => 'jpg',
+        'image/png' => 'png',
+        default => 'bin',
+    };
+
+    $dir = realpath(__DIR__ . '/../../public') ?: (__DIR__ . '/../../public');
+    $dir .= '/uploads/documents';
+    if (!is_dir($dir)) mkdir($dir, 0775, true);
+    $name = $field . '_' . date('Ymd_His') . '_' . bin2hex(random_bytes(4)) . '.' . $ext;
+    if (!move_uploaded_file($tmp, $dir . '/' . $name)) throw new RuntimeException('Failed to save ' . $field . '.');
+    return '/uploads/documents/' . $name;
+}

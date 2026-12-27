@@ -28,7 +28,12 @@ if (is_post()) {
             'designation_name'  => trim((string) post('designation_name', '')),
             'joining_date'      => trim((string) post('joining_date', '')) ?: null,
             'status'            => trim((string) post('status', 'Active')),
+            'background_verification' => trim((string) post('background_verification', '')) ?: null,
         ];
+        foreach (['aadhaar_file' => 'aadhaar_file', 'pan_file' => 'pan_file', 'certificate_file' => 'certificate_file'] as $field => $column) {
+            $path = save_uploaded_document($field, ['application/pdf']);
+            if ($path !== null) $data[$column] = $path;
+        }
         if ($data['full_name'] === '') throw new RuntimeException('Full name is required.');
         $id = (string) post('id', '');
         $password = (string) post('password', '');
@@ -213,6 +218,7 @@ render_header('Employees', 'employees');
               'department_name' => $e['department_name'] ?? '', 'designation_name' => $e['designation_name'] ?? '',
               'joining_date' => substr((string) ($e['joining_date'] ?? ''), 0, 10),
               'status' => $e['status'] ?? 'Active', 'username' => '', 'password' => '', 'password_confirm' => '',
+              'background_verification' => $e['background_verification'] ?? '',
           ]; ?>
           <button class="btn sm ghost" <?= modal_open_attrs('emp-modal', $empFill, ['reset' => 1, 'mode' => 'edit', 'title' => 'Edit Employee', 'submit-label' => 'Save Employee']) ?>>Edit</button>
           <button class="btn sm ghost" <?= modal_open_attrs('emp-modal', $empFill, ['reset' => 1, 'mode' => 'reset', 'title' => 'Reset Employee Password', 'submit-label' => 'Reset Password', 'focus' => 'emp-new-password']) ?>>Reset Password</button>
@@ -233,7 +239,7 @@ render_header('Employees', 'employees');
 <div class="modal-backdrop" id="emp-modal" hidden>
   <div class="modal">
     <header><h3>Add Employee</h3><button class="btn ghost sm" type="button" data-close-modal="emp-modal">X</button></header>
-    <form method="post" action="<?= h(page_url('employees')) ?>">
+    <form method="post" action="<?= h(page_url('employees')) ?>" enctype="multipart/form-data">
       <?= csrf_field() ?><input type="hidden" name="action" value="save">
       <input type="hidden" name="id" value="">
       <div class="body"><div class="form-grid">
@@ -260,6 +266,20 @@ render_header('Employees', 'employees');
             <option <?= $s === 'Active' ? 'selected' : '' ?>><?= $s ?></option>
           <?php endforeach; ?>
         </select></label>
+
+        <div class="field full" style="margin-top:4px;color:var(--text-muted);font-size:12px">Documents (PDF). Uploading a new file replaces the existing one; leave blank to keep current.</div>
+        <label class="field">Aadhaar (PDF) <input name="aadhaar_file" type="file" accept="application/pdf,.pdf"></label>
+        <label class="field">PAN (PDF) <input name="pan_file" type="file" accept="application/pdf,.pdf"></label>
+        <label class="field">Certificate (PDF) <input name="certificate_file" type="file" accept="application/pdf,.pdf"></label>
+        <label class="field">Background verification
+          <select name="background_verification">
+            <option value="">- Select status -</option>
+            <?php foreach (['Pending', 'In Progress', 'Verified', 'Failed', 'Not Required'] as $bv): ?>
+              <option value="<?= h($bv) ?>"><?= h($bv) ?></option>
+            <?php endforeach; ?>
+          </select>
+        </label>
+
         <div class="field full" style="margin-top:4px;color:var(--text-muted);font-size:12px">Employee login / reset password (optional). Enter a new password to create or reset the portal login for this employee; leave blank to keep the current password.</div>
         <label class="field">Login username <input name="username" value="" placeholder="optional"></label>
         <label class="field">New portal password <input name="password" id="emp-new-password" type="password" minlength="6" autocomplete="new-password" placeholder="Set or reset employee password"></label>

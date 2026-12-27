@@ -86,3 +86,8 @@ CREATE TABLE IF NOT EXISTS device_tokens (
   updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   UNIQUE KEY uniq_device_token (token)
 ) ENGINE=InnoDB;
+-- Employee document uploads / verification (additive)
+ALTER TABLE employees ADD COLUMN IF NOT EXISTS aadhaar_file VARCHAR(255) DEFAULT NULL;
+ALTER TABLE employees ADD COLUMN IF NOT EXISTS pan_file VARCHAR(255) DEFAULT NULL;
+ALTER TABLE employees ADD COLUMN IF NOT EXISTS certificate_file VARCHAR(255) DEFAULT NULL;
+ALTER TABLE employees ADD COLUMN IF NOT EXISTS background_verification VARCHAR(120) DEFAULT NULL;
