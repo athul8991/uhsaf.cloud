@@ -160,9 +160,9 @@ foreach (safe_list('attendance') as $a) {
 $checkedInToday = count($checkedInTodayKeys);
 
 $empStats = [
-    ['label' => 'Total Employees', 'num' => $totalEmployees, 'ico' => 'â™£', 'cls' => 'saffron'],
-    ['label' => 'On Leave Today', 'num' => $onLeaveToday, 'ico' => 'â˜˜', 'cls' => ''],
-    ['label' => 'Checked In Today', 'num' => $checkedInToday, 'ico' => 'â—·', 'cls' => 'green'],
+    ['label' => 'Total Employees', 'num' => $totalEmployees, 'ico' => '&#9673;', 'cls' => 'saffron'],
+    ['label' => 'On Leave Today', 'num' => $onLeaveToday, 'ico' => '&#9788;', 'cls' => ''],
+    ['label' => 'Checked In Today', 'num' => $checkedInToday, 'ico' => '&#10003;', 'cls' => 'green'],
 ];
 
 $allRows = $rows;

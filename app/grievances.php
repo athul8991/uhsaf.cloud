@@ -34,10 +34,33 @@ if (is_post()) {
             flash('success', 'Grievance updated.');
             redirect('grievances');
         }
+
+        if ($action === 'submit' && !is_admin()) {
+            $subject = trim((string) post('subject', ''));
+            $message = trim((string) post('message', ''));
+            if ($subject === '' || $message === '') throw new RuntimeException('Subject and message are required.');
+            $emp = my_employee_record_id() ? store()->get('employees', my_employee_record_id()) : null;
+            $empId = (string) ($emp['id'] ?? (my_employee_record_id() ?? ''));
+            $empCode = (string) ($emp['employee_id'] ?? my_employee_code());
+            $empName = (string) ($emp['full_name'] ?? my_name());
+            store()->create('grievances', [
+                'employee_record_id' => $empId !== '' ? $empId : null,
+                'employee_id'        => $empCode,
+                'employee_name'      => $empName,
+                'subject'            => $subject,
+                'message'            => $message,
+                'status'             => 'Open',
+            ]);
+            $who = trim($empName . ($empCode !== '' ? " ($empCode)" : ''));
+            notify_admins('New Grievance', ($who !== '' ? $who : 'An employee') . ' submitted a grievance: ' . $subject . '.', 'grievances');
+            flash('success', 'Grievance submitted.');
+            redirect('grievances');
+        }
+
         throw new RuntimeException('Not authorized.');
     } catch (Throwable $e) {
         error_log('UHSAF grievance action failed: ' . $e->getMessage());
-        flash('error', $e instanceof RuntimeException ? $e->getMessage() : 'Unable to update grievance.');
+        flash('error', $e instanceof RuntimeException ? $e->getMessage() : 'Unable to submit grievance.');
         redirect('grievances');
     }
 }
@@ -67,7 +90,12 @@ render_header('Grievances', 'grievances');
 ?>
 <div class="page-head">
   <div><h1>Grievances</h1><div class="sub"><?= is_admin() ? 'Review employee grievances and add remarks' : 'Submit a grievance and track admin remarks' ?></div></div>
-  <div class="actions"><button class="btn ghost" data-refresh>Refresh</button></div>
+  <div class="actions">
+    <button class="btn ghost" data-refresh>Refresh</button>
+    <?php if (!is_admin()): ?>
+      <button class="btn primary" <?= modal_open_attrs('grievance-add-modal', [], ['reset' => 1, 'title' => 'New Grievance', 'submit-label' => 'Submit Grievance']) ?>>+ New Grievance</button>
+    <?php endif; ?>
+  </div>
 </div>
 
 <div class="stats" style="margin-bottom:18px">
@@ -149,6 +177,27 @@ render_header('Grievances', 'grievances');
       <footer>
         <button class="btn ghost" type="button" data-close-modal="grievance-modal">Cancel</button>
         <button class="btn primary" type="submit">Save Remarks</button>
+      </footer>
+    </form>
+  </div>
+</div>
+<?php endif; ?>
+
+<?php if (!is_admin()): ?>
+<div class="modal-backdrop" id="grievance-add-modal" hidden>
+  <div class="modal">
+    <header><h3>New Grievance</h3><button class="btn ghost sm" type="button" data-close-modal="grievance-add-modal">x</button></header>
+    <form method="post" action="<?= h(page_url('grievances')) ?>">
+      <?= csrf_field() ?><input type="hidden" name="action" value="submit">
+      <div class="body">
+        <div class="form-grid">
+          <label class="field full">Subject <input name="subject" required placeholder="Enter grievance subject"></label>
+          <label class="field full">Message <textarea name="message" required style="min-height:120px" placeholder="Describe your grievance..."></textarea></label>
+        </div>
+      </div>
+      <footer>
+        <button class="btn ghost" type="button" data-close-modal="grievance-add-modal">Cancel</button>
+        <button class="btn primary" type="submit">Submit Grievance</button>
       </footer>
     </form>
   </div>
