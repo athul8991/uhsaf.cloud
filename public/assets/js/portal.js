@@ -2,11 +2,12 @@
 (function () {
   const html = document.documentElement;
 
+  const esc = (v) => (window.CSS && CSS.escape) ? CSS.escape(v) : String(v).replace(/[^a-zA-Z0-9_\-]/g, '\\$&');
+
   // Modal dialogs
   window.openModal = function (id) {
     const el = document.getElementById(id);
     if (el) {
-      // Escape the shell's stacking context so the backdrop covers the top bar too.
       if (el.classList.contains('modal-backdrop') && el.parentNode !== document.body) {
         document.body.appendChild(el);
       }
@@ -30,57 +31,62 @@
   // Open modals from buttons without changing the URL (clean routes, no ?new=1 / ?edit=).
   document.querySelectorAll('[data-open-modal]').forEach(btn => {
     btn.addEventListener('click', () => {
-      const id = btn.dataset.openModal;
-      const modal = document.getElementById(id);
-      if (!modal) return;
-      const form = modal.querySelector('form');
-      let fill = {};
-      if (btn.dataset.fill) {
-        try { fill = JSON.parse(btn.dataset.fill); } catch (_) { fill = {}; }
-      }
-      if (form && btn.dataset.reset === '1') form.reset();
-      Object.entries(fill).forEach(([name, value]) => {
-        if (name.startsWith('_')) {
-          const textEl = modal.querySelector('#' + CSS.escape(name)) || document.getElementById(name);
-          if (textEl) {
-            if (textEl.tagName === 'IMG') {
-              textEl.src = value == null ? '' : String(value);
-            } else {
-              textEl.textContent = value == null ? '' : String(value);
-            }
-          }
-          return;
+      try {
+        const id = btn.dataset.openModal;
+        const modal = document.getElementById(id);
+        if (!modal) return;
+        const form = modal.querySelector('form');
+        let fill = {};
+        if (btn.dataset.fill) {
+          try { fill = JSON.parse(btn.dataset.fill); } catch (_) { fill = {}; }
         }
-        if (!form) return;
-        const fields = form.querySelectorAll('[name="' + CSS.escape(name) + '"]');
-        fields.forEach(field => {
-          if (field.type === 'checkbox' || field.type === 'radio') {
-            field.checked = value === true || String(value) === String(field.value);
-          } else {
-            field.value = value == null ? '' : String(value);
+        if (form && btn.dataset.reset === '1') form.reset();
+        Object.entries(fill).forEach(([name, value]) => {
+          if (name.startsWith('_')) {
+            const textEl = modal.querySelector('#' + esc(name)) || document.getElementById(name);
+            if (textEl) {
+              if (textEl.tagName === 'IMG') {
+                textEl.src = value == null ? '' : String(value);
+              } else {
+                textEl.textContent = value == null ? '' : String(value);
+              }
+            }
+            return;
           }
+          if (!form) return;
+          const fields = form.querySelectorAll('[name="' + esc(name) + '"]');
+          fields.forEach(field => {
+            if (field.type === 'checkbox' || field.type === 'radio') {
+              field.checked = value === true || String(value) === String(field.value);
+            } else {
+              field.value = value == null ? '' : String(value);
+            }
+          });
         });
-      });
-      if (form && btn.dataset.actionValue) {
-        const action = form.querySelector('input[name="action"]');
-        if (action) action.value = btn.dataset.actionValue;
-      }
-      const mode = btn.dataset.modeOnly || (btn.dataset.mode === 'edit' || btn.dataset.mode === 'reset' ? 'edit' : 'create');
-      modal.querySelectorAll('[data-mode-only]').forEach(el => {
-        const visible = el.dataset.modeOnly.split(' ').includes(mode);
-        el.hidden = !visible;
-        el.style.display = visible ? (el.dataset.modeDisplay || '') : 'none';
-        el.querySelectorAll('input,select,textarea').forEach(c => { c.disabled = !visible; });
-      });
-      const heading = modal.querySelector('header h3');
-      if (heading && btn.dataset.title) heading.textContent = btn.dataset.title;
-      const submit = form && form.querySelector('footer [type="submit"]');
-      if (submit && btn.dataset.submitLabel) submit.textContent = btn.dataset.submitLabel;
-      window.openModal(id);
-      if (btn.dataset.focus) {
-        const key = btn.dataset.focus;
-        const target = document.getElementById(key) || (form && form.querySelector('[name="' + key + '"]'));
-        if (target) setTimeout(() => target.focus(), 30);
+        if (form && btn.dataset.actionValue) {
+          const action = form.querySelector('input[name="action"]');
+          if (action) action.value = btn.dataset.actionValue;
+        }
+        const mode = btn.dataset.modeOnly || (btn.dataset.mode === 'edit' || btn.dataset.mode === 'reset' ? 'edit' : 'create');
+        modal.querySelectorAll('[data-mode-only]').forEach(el => {
+          const visible = el.dataset.modeOnly.split(' ').includes(mode);
+          el.hidden = !visible;
+          el.style.display = visible ? (el.dataset.modeDisplay || '') : 'none';
+          el.querySelectorAll('input,select,textarea').forEach(c => { c.disabled = !visible; });
+        });
+        const heading = modal.querySelector('header h3');
+        if (heading && btn.dataset.title) heading.textContent = btn.dataset.title;
+        const submit = form && form.querySelector('footer [type="submit"]');
+        if (submit && btn.dataset.submitLabel) submit.textContent = btn.dataset.submitLabel;
+        window.openModal(id);
+        if (btn.dataset.focus) {
+          const key = btn.dataset.focus;
+          const target = document.getElementById(key) || (form && form.querySelector('[name="' + esc(key) + '"]'));
+          if (target) setTimeout(() => target.focus(), 30);
+        }
+      } catch (err) {
+        console.error('UHSAF modal open failed', err);
+        try { window.openModal(btn.dataset.openModal); } catch (_) {}
       }
     });
   });
@@ -148,20 +154,22 @@
   }
 
   // Theme toggle
-  document.querySelectorAll('[data-theme-toggle]').forEach(btn => {
-    const sync = () => {
-      const t = html.getAttribute('data-theme');
-      btn.textContent = t === 'dark' ? '☀ Light' : '☾ Dark';
-      btn.title = 'Switch to ' + (t === 'dark' ? 'light' : 'dark') + ' theme';
-    };
-    sync();
-    btn.addEventListener('click', () => {
-      const next = html.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
-      html.setAttribute('data-theme', next);
-      try { localStorage.setItem('uhsaf-theme', next); } catch (_) {}
+  try {
+    document.querySelectorAll('[data-theme-toggle]').forEach(btn => {
+      const sync = () => {
+        const t = html.getAttribute('data-theme') || 'dark';
+        btn.textContent = t === 'dark' ? 'Light' : 'Dark';
+        btn.title = 'Switch to ' + (t === 'dark' ? 'light' : 'dark') + ' theme';
+      };
       sync();
+      btn.addEventListener('click', () => {
+        const next = (html.getAttribute('data-theme') || 'dark') === 'dark' ? 'light' : 'dark';
+        html.setAttribute('data-theme', next);
+        try { localStorage.setItem('uhsaf-theme', next); } catch (_) {}
+        sync();
+      });
     });
-  });
+  } catch (_) {}
 
   // Sidebar toggle
   const sidebar = document.getElementById('sidebar');
@@ -183,9 +191,11 @@
   // Refresh buttons
   document.querySelectorAll('[data-refresh]').forEach(btn => {
     btn.addEventListener('click', () => {
-      const ico = btn.querySelector('.spin') || document.createElement('span');
-      ico.className = 'spin'; ico.textContent = '↻';
-      if (!btn.contains(ico)) btn.prepend(ico);
+      try {
+        const ico = btn.querySelector('.spin') || document.createElement('span');
+        ico.className = 'spin'; ico.textContent = '...';
+        if (!btn.contains(ico)) btn.prepend(ico);
+      } catch (_) {}
       window.location.reload();
     });
   });
@@ -208,47 +218,59 @@
 
     const showToast = (msg, href) => {
       const t = document.createElement(href ? 'a' : 'div');
+      t.className = 'notif-toast';
       t.textContent = msg;
-      if (href) t.href = href;
-      t.style.cssText = 'position:fixed;right:16px;bottom:18px;z-index:9999;background:linear-gradient(135deg,#E99A27,#F4B454);color:#2C1700;padding:12px 16px;border-radius:12px;box-shadow:0 10px 28px rgba(0,0,0,.25);font:700 13px/1.3 DM Sans,system-ui,sans-serif;max-width:320px;text-decoration:none;display:block';
+      if (href) { t.href = href; t.style.textDecoration = 'none'; t.style.color = 'inherit'; t.style.display = 'block'; }
+      Object.assign(t.style, {
+        position: 'fixed', right: '18px', bottom: '18px', zIndex: '9999',
+        background: 'rgba(15,118,110,.96)', color: '#fff', padding: '12px 16px',
+        borderRadius: '12px', boxShadow: '0 10px 28px rgba(0,0,0,.22)',
+        font: '600 13px/1.4 inherit', maxWidth: '320px'
+      });
       document.body.appendChild(t);
-      setTimeout(() => { t.style.opacity = '0'; t.style.transition = 'opacity .25s'; }, 3600);
-      setTimeout(() => t.remove(), 4000);
+      setTimeout(() => t.remove(), 4500);
     };
 
     const poll = async () => {
-      if (document.hidden || polling) return;
+      if (polling || document.hidden) return;
       polling = true;
       try {
-        const r = await fetch(window.UHSAF_NOTIF_URL, { credentials: 'same-origin', cache: 'no-store' });
-        if (!r.ok) return;
-        const j = await r.json();
-        const unread = Number(j.unread ?? 0);
-        const latestId = j.latest_id == null ? null : String(j.latest_id);
-        badge.textContent = String(unread);
-        badge.hidden = !(unread > 0);
+        const res = await fetch(window.UHSAF_NOTIF_URL, { credentials: 'same-origin', cache: 'no-store' });
+        if (!res.ok) return;
+        const data = await res.json();
+        const unread = parseInt(data.unread || 0, 10) || 0;
+        const latestId = data.latest_id != null ? String(data.latest_id) : null;
+        const title = (data.latest_title || 'New notification').toString();
+        const link = (data.latest_link || '').toString();
 
-        if (!first) {
-          const increased = unread > lastUnread;
-          const newLatest = latestId && latestId !== lastLatestId;
-          if (increased || newLatest) {
-            showToast(
-              j.latest_title ? '🔔 ' + j.latest_title : 'New notification received',
-              j.latest_link || window.UHSAF_NOTIF_PAGE || '/notifications'
-            );
-            if (shouldRefresh) setTimeout(() => {
-              if (!document.querySelector('.modal-backdrop:not([hidden])')) window.location.reload();
-            }, 1200);
+        if (unread > 0) {
+          badge.hidden = false;
+          badge.textContent = unread > 99 ? '99+' : String(unread);
+        } else {
+          badge.hidden = true;
+          badge.textContent = '0';
+        }
+
+        const hasNew = !first && ((latestId && lastLatestId && latestId !== lastLatestId) || unread > lastUnread);
+        if (hasNew) {
+          showToast(title, link || window.UHSAF_NOTIF_PAGE || '');
+          if (shouldRefresh && !window.__uhsafModalOpen && !document.querySelector('.modal-backdrop:not([hidden])')) {
+            window.location.reload();
+            return;
           }
         }
         lastUnread = unread;
         if (latestId) lastLatestId = latestId;
         first = false;
-      } catch (_) {} finally { polling = false; }
+      } catch (_) {
+        // ignore transient polling failures
+      } finally {
+        polling = false;
+      }
     };
 
-    poll();
-    setInterval(poll, Math.max(10000, window.UHSAF_POLL_MS || 15000));
+    setInterval(poll, 15000);
+    window.addEventListener('focus', poll);
     document.addEventListener('visibilitychange', () => { if (!document.hidden) poll(); });
   }
 })();
