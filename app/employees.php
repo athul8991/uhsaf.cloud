@@ -160,9 +160,9 @@ foreach (safe_list('attendance') as $a) {
 $checkedInToday = count($checkedInTodayKeys);
 
 $empStats = [
-    ['label' => 'Total Employees', 'num' => $totalEmployees, 'ico' => '♣', 'cls' => 'saffron'],
-    ['label' => 'On Leave Today', 'num' => $onLeaveToday, 'ico' => '☘', 'cls' => ''],
-    ['label' => 'Checked In Today', 'num' => $checkedInToday, 'ico' => '◷', 'cls' => 'green'],
+    ['label' => 'Total Employees', 'num' => $totalEmployees, 'ico' => 'â™£', 'cls' => 'saffron'],
+    ['label' => 'On Leave Today', 'num' => $onLeaveToday, 'ico' => 'â˜˜', 'cls' => ''],
+    ['label' => 'Checked In Today', 'num' => $checkedInToday, 'ico' => 'â—·', 'cls' => 'green'],
 ];
 
 $allRows = $rows;
@@ -204,9 +204,9 @@ render_header('Employees', 'employees');
 <div class="table-wrap">
 <?php if (!$rows): ?><div class="empty"><span class="em-ico">*</span>No employees found.</div><?php else: ?>
   <table>
-    <thead><tr><th>Code</th><th>Photo</th><th>Name</th><th>Email</th><th>Phone</th><th>Joining</th><th>Status</th><th>Actions</th></tr></thead>
+    <thead><tr><th>Code</th><th>Photo</th><th>Name</th><th>Email</th><th>Phone</th><th>Joining</th><th>Status</th><th>Verification</th><th>Actions</th></tr></thead>
     <tbody>
-    <?php foreach ($rows as $e): $profile = trim((string) ($e['profile_image'] ?? '')); $profileSrc = $profile !== '' && !preg_match('#^(?:https?:|data:|/)#i', $profile) ? '/' . $profile : $profile; ?>
+    <?php foreach ($rows as $e): $profileSrc = public_file_url($e['profile_image'] ?? ''); ?>
       <tr>
         <td><strong><?= h($e['employee_id'] ?: '-') ?></strong></td>
         <td>
@@ -223,6 +223,7 @@ render_header('Employees', 'employees');
         <td><?= h($e['phone'] ?: '-') ?></td>
         <td><?= h(fmt_date($e['joining_date'] ?? null)) ?></td>
         <td><?= badge($e['status'] ?? 'Active') ?></td>
+        <td><?= badge($e['background_verification'] ?? 'Pending') ?></td>
         <td class="row-actions">
           <?php $empFill = [
               'id' => $e['id'], 'full_name' => $e['full_name'] ?? '', 'employee_id' => $e['employee_id'] ?? '',
@@ -232,7 +233,24 @@ render_header('Employees', 'employees');
               'status' => $e['status'] ?? 'Active', 'username' => '', 'password' => '', 'password_confirm' => '',
               'background_verification' => $e['background_verification'] ?? '',
               'background_verification_notes' => $e['background_verification_notes'] ?? '',
+          ];
+          $viewFill = [
+              '_ev_name' => (string) ($e['full_name'] ?? ''),
+              '_ev_code' => (string) ($e['employee_id'] ?? ''),
+              '_ev_email' => (string) ($e['email'] ?? ''),
+              '_ev_phone' => (string) ($e['phone'] ?? ''),
+              '_ev_dept' => (string) ($e['department_name'] ?? ''),
+              '_ev_desig' => (string) ($e['designation_name'] ?? ''),
+              '_ev_joining' => substr((string) ($e['joining_date'] ?? ''), 0, 10),
+              '_ev_status' => (string) ($e['status'] ?? 'Active'),
+              '_ev_bg' => (string) ($e['background_verification'] ?? 'Pending'),
+              '_ev_bg_notes' => (string) ($e['background_verification_notes'] ?? ''),
+              '_ev_photo' => public_file_url($e['profile_image'] ?? ''),
+              '_ev_aadhaar' => public_file_url($e['aadhaar_file'] ?? ''),
+              '_ev_pan' => public_file_url($e['pan_file'] ?? ''),
+              '_ev_cert' => public_file_url($e['certificate_file'] ?? ''),
           ]; ?>
+          <button class="btn sm blue" <?= modal_open_attrs('emp-view-modal', $viewFill, ['reset' => 1, 'title' => 'Employee Details']) ?>>View</button>
           <button class="btn sm ghost" <?= modal_open_attrs('emp-modal', $empFill, ['reset' => 1, 'mode' => 'edit', 'title' => 'Edit Employee', 'submit-label' => 'Save Employee']) ?>>Edit</button>
           <button class="btn sm ghost" <?= modal_open_attrs('emp-modal', $empFill, ['reset' => 1, 'mode' => 'reset', 'title' => 'Reset Employee Password', 'submit-label' => 'Reset Password', 'focus' => 'emp-new-password']) ?>>Reset Password</button>
           <?php if (is_super()): ?>
@@ -309,6 +327,74 @@ render_header('Employees', 'employees');
     </form>
   </div>
 </div>
+<div class="modal-backdrop" id="emp-view-modal" hidden>
+  <div class="modal">
+    <header><h3>Employee Details</h3><button class="btn ghost sm" type="button" data-close-modal="emp-view-modal">x</button></header>
+    <div class="body">
+      <div style="display:flex;gap:16px;align-items:flex-start;flex-wrap:wrap">
+        <img id="_ev_photo" alt="Profile" style="width:84px;height:84px;border-radius:14px;object-fit:cover;border:1px solid var(--line);display:none;background:#fff">
+        <div id="_ev_photo_empty" style="width:84px;height:84px;border-radius:14px;display:flex;align-items:center;justify-content:center;background:rgba(15,118,110,.12);color:#0f766e;font-weight:700;font-size:24px;border:1px solid var(--line)">E</div>
+        <div class="form-grid" style="flex:1;min-width:260px">
+          <div class="field"><div style="font-size:12px;color:var(--text-muted)">Name</div><div id="_ev_name" style="font-weight:700"></div></div>
+          <div class="field"><div style="font-size:12px;color:var(--text-muted)">Employee Code</div><div id="_ev_code"></div></div>
+          <div class="field"><div style="font-size:12px;color:var(--text-muted)">Email</div><div id="_ev_email"></div></div>
+          <div class="field"><div style="font-size:12px;color:var(--text-muted)">Phone</div><div id="_ev_phone"></div></div>
+          <div class="field"><div style="font-size:12px;color:var(--text-muted)">Department</div><div id="_ev_dept"></div></div>
+          <div class="field"><div style="font-size:12px;color:var(--text-muted)">Designation</div><div id="_ev_desig"></div></div>
+          <div class="field"><div style="font-size:12px;color:var(--text-muted)">Joining Date</div><div id="_ev_joining"></div></div>
+          <div class="field"><div style="font-size:12px;color:var(--text-muted)">Status</div><div id="_ev_status"></div></div>
+          <div class="field"><div style="font-size:12px;color:var(--text-muted)">Background Verification</div><div id="_ev_bg"></div></div>
+          <div class="field full"><div style="font-size:12px;color:var(--text-muted)">Verification Notes</div><div id="_ev_bg_notes" style="white-space:pre-wrap"></div></div>
+        </div>
+      </div>
+
+      <div style="margin-top:18px">
+        <div style="font-size:12px;color:var(--text-muted);margin-bottom:8px">Documents (Admin / Super Admin only)</div>
+        <div class="form-grid">
+          <div class="field"><div style="font-weight:600;margin-bottom:6px">Aadhaar</div><div id="_ev_aadhaar"></div></div>
+          <div class="field"><div style="font-weight:600;margin-bottom:6px">PAN</div><div id="_ev_pan"></div></div>
+          <div class="field"><div style="font-weight:600;margin-bottom:6px">Certificate</div><div id="_ev_cert"></div></div>
+        </div>
+      </div>
+    </div>
+    <footer><button class="btn ghost" type="button" data-close-modal="emp-view-modal">Close</button></footer>
+  </div>
+</div>
+
+<script>
+document.addEventListener('click', function (e) {
+  const btn = e.target.closest('[data-open-modal="emp-view-modal"]');
+  if (!btn) return;
+  let fill = {};
+  try { fill = JSON.parse(btn.dataset.fill || '{}'); } catch (_) {}
+  setTimeout(function () {
+    const setText = function (id, val) { const el = document.getElementById(id); if (el) el.textContent = (val && String(val).trim()) ? String(val) : '-'; };
+    setText('_ev_name', fill._ev_name); setText('_ev_code', fill._ev_code); setText('_ev_email', fill._ev_email);
+    setText('_ev_phone', fill._ev_phone); setText('_ev_dept', fill._ev_dept); setText('_ev_desig', fill._ev_desig);
+    setText('_ev_joining', fill._ev_joining); setText('_ev_status', fill._ev_status); setText('_ev_bg', fill._ev_bg || 'Pending');
+    setText('_ev_bg_notes', fill._ev_bg_notes);
+
+    const photo = String(fill._ev_photo || '').trim();
+    const img = document.getElementById('_ev_photo');
+    const empty = document.getElementById('_ev_photo_empty');
+    if (img) { img.src = photo; img.style.display = photo ? 'block' : 'none'; img.onerror = function(){ img.style.display='none'; if(empty) empty.style.display='flex'; }; }
+    if (empty) empty.style.display = photo ? 'none' : 'flex';
+
+    function docLinks(id, path) {
+      const el = document.getElementById(id); if (!el) return;
+      const p = String(path || '').trim();
+      if (!p) { el.innerHTML = '<span style="color:var(--text-muted)">Not uploaded</span>'; return; }
+      const view = '/download?file=' + encodeURIComponent(p);
+      const dl = view + '&download=1';
+      el.innerHTML = '<a class="btn sm ghost" href="' + view + '" target="_blank" rel="noopener">View</a> <a class="btn sm blue" href="' + dl + '">Download</a>';
+    }
+    docLinks('_ev_aadhaar', fill._ev_aadhaar);
+    docLinks('_ev_pan', fill._ev_pan);
+    docLinks('_ev_cert', fill._ev_cert);
+  }, 0);
+});
+</script>
+
 <script>
 (function () {
   const map = <?= json_encode((object) array_map(function ($names) { $u = []; foreach ($names as $n) { if (!in_array($n, $u, true)) $u[] = $n; } sort($u, SORT_NATURAL | SORT_FLAG_CASE); return array_values($u); }, $designationsByDept ? array_combine(array_map(fn($id) => $deptNameById[$id] ?? '', array_keys($designationsByDept)), array_values($designationsByDept)) : []), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?>;

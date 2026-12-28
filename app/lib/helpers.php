@@ -297,6 +297,14 @@ function notify_admins(string $title, string $body, ?string $link = null): void
     }
 }
 
+/** Normalize a stored upload path (/uploads/...) for safe use in links/src. */
+function public_file_url($path): string
+{
+    $p = trim((string) ($path ?? ''));
+    if ($p === '') return '';
+    return preg_match('#^(?:https?:|data:|/)#i', $p) ? $p : '/' . $p;
+}
+
 /** Save an uploaded document (PDF/image) under public/uploads and return its public path. */
 function save_uploaded_document(string $field, array $allowedMimes = ['application/pdf'], int $maxBytes = 10 * 1024 * 1024): ?string
 {
