@@ -45,10 +45,13 @@
           if (name.startsWith('_')) {
             const textEl = modal.querySelector('#' + esc(name)) || document.getElementById(name);
             if (textEl) {
+              const val = value == null ? '' : String(value);
               if (textEl.tagName === 'IMG') {
-                textEl.src = value == null ? '' : String(value);
+                textEl.src = val;
+              } else if (['INPUT', 'TEXTAREA', 'SELECT'].includes(textEl.tagName)) {
+                textEl.value = val;
               } else {
-                textEl.textContent = value == null ? '' : String(value);
+                textEl.textContent = val;
               }
             }
             return;
@@ -96,7 +99,27 @@
   try { savedTheme = localStorage.getItem('uhsaf-theme') || 'dark'; } catch (_) {}
   html.setAttribute('data-theme', savedTheme);
 
+  // Theme toggle (bound early so ambient/canvas issues can never disable it)
+  const themeButtons = document.querySelectorAll('[data-theme-toggle]');
+  const syncThemeButtons = () => {
+    const t = html.getAttribute('data-theme') || 'dark';
+    themeButtons.forEach(btn => {
+      btn.textContent = t === 'dark' ? 'Light' : 'Dark';
+      btn.title = 'Switch to ' + (t === 'dark' ? 'light' : 'dark') + ' theme';
+    });
+  };
+  themeButtons.forEach(btn => {
+    btn.addEventListener('click', () => {
+      const next = (html.getAttribute('data-theme') || 'dark') === 'dark' ? 'light' : 'dark';
+      html.setAttribute('data-theme', next);
+      try { localStorage.setItem('uhsaf-theme', next); } catch (_) {}
+      syncThemeButtons();
+    });
+  });
+  syncThemeButtons();
+
   // Ambient particle network canvas
+  try {
   const canvas = document.getElementById('ambient-canvas');
   let ctx = null;
   try { if (canvas && canvas.getContext) ctx = canvas.getContext('2d'); } catch (_) {}
@@ -143,6 +166,7 @@
     };
     tick();
   }
+  } catch (_) {}
 
   // Mouse glow
   const glow = document.getElementById('cursor-glow');
@@ -152,24 +176,6 @@
       glow.style.top = e.clientY + 'px';
     }, { passive: true });
   }
-
-  // Theme toggle
-  try {
-    document.querySelectorAll('[data-theme-toggle]').forEach(btn => {
-      const sync = () => {
-        const t = html.getAttribute('data-theme') || 'dark';
-        btn.textContent = t === 'dark' ? 'Light' : 'Dark';
-        btn.title = 'Switch to ' + (t === 'dark' ? 'light' : 'dark') + ' theme';
-      };
-      sync();
-      btn.addEventListener('click', () => {
-        const next = (html.getAttribute('data-theme') || 'dark') === 'dark' ? 'light' : 'dark';
-        html.setAttribute('data-theme', next);
-        try { localStorage.setItem('uhsaf-theme', next); } catch (_) {}
-        sync();
-      });
-    });
-  } catch (_) {}
 
   // Sidebar toggle
   const sidebar = document.getElementById('sidebar');

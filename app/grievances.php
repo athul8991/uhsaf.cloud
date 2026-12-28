@@ -16,18 +16,22 @@ if (is_post()) {
             $row = noco()->get('grievances', $id);
             if (!$row) throw new RuntimeException('Grievance not found.');
             $remarks = trim((string) post('admin_remarks', ''));
-            $status = trim((string) post('status', 'Reviewed'));
-            if (!in_array($status, ['Pending', 'Open', 'In Review', 'Reviewed', 'Resolved', 'Closed'], true)) $status = 'Reviewed';
-            noco()->update('grievances', $id, [
-                'admin_remarks' => $remarks,
-                'status' => $status,
-                'remarked_by' => my_name(),
-                'remarked_at' => date('Y-m-d H:i:s'),
-            ]);
+            $status = trim((string) post('status', ''));
+            $update = [];
+            if ($status !== '' && in_array($status, ['Pending', 'Open', 'In Review', 'Reviewed', 'Resolved', 'Closed'], true)) {
+                $update['status'] = $status;
+            }
+            if ($remarks !== '') {
+                $update['admin_remarks'] = $remarks;
+            }
+            if (!$update) throw new RuntimeException('Select a status or enter remarks to update.');
+            $update['remarked_by'] = my_name();
+            $update['remarked_at'] = date('Y-m-d H:i:s');
+            noco()->update('grievances', $id, $update);
             notify_employee_row(
                 $row['employee_record_id'] ?? null,
                 'Grievance Update',
-                'Your grievance "' . (string) ($row['subject'] ?? 'Grievance') . '" was updated' . ($status !== '' ? ' (' . $status . ')' : '') . ($remarks !== '' ? ': ' . u_strimwidth($remarks, 0, 120, '...') : '.'),
+                'Your grievance "' . (string) ($row['subject'] ?? 'Grievance') . '" was updated' . (isset($update['status']) ? ' (' . $update['status'] . ')' : '') . (isset($update['admin_remarks']) ? ': ' . u_strimwidth($update['admin_remarks'], 0, 120, '...') : '.'),
                 $row['employee_id'] ?? null,
                 'grievances'
             );
@@ -131,23 +135,17 @@ render_header('Grievances', 'grievances');
       <tr>
         <?php if (is_admin()): ?>
           <td><?= h($g['employee_name'] ?? '') ?><div class="muted" style="font-size:11px"><?= h($g['employee_id'] ?? '') ?></div></td>
+          <?php $gFill = [
+              'id' => (string) ($g['id'] ?? ''),
+              '_g_employee' => trim((string) ($g['employee_name'] ?? '') . ' ' . ((string) ($g['employee_id'] ?? '') !== '' ? '(' . $g['employee_id'] . ')' : '')),
+              '_g_subject' => (string) ($g['subject'] ?? ''),
+              '_g_message' => (string) ($g['message'] ?? ''),
+              '_g_status_current' => (string) ($g['status'] ?? 'Pending'),
+              '_g_current_remarks' => (string) ($g['admin_remarks'] ?? ''),
+          ]; ?>
           <td class="row-actions">
-            <button class="btn sm ghost" <?= modal_open_attrs('grievance-modal', [
-              'id' => (string) ($g['id'] ?? ''),
-              'subject' => (string) ($g['subject'] ?? ''),
-              'message' => (string) ($g['message'] ?? ''),
-              'status' => (string) ($g['status'] ?? 'Pending'),
-              'admin_remarks' => (string) ($g['admin_remarks'] ?? ''),
-              'employee' => trim((string) ($g['employee_name'] ?? '') . ' ' . ((string) ($g['employee_id'] ?? '') !== '' ? '(' . $g['employee_id'] . ')' : '')),
-            ], ['title' => 'View Grievance', 'submit-label' => 'Save Remarks']) ?>>View</button>
-            <button class="btn sm blue" <?= modal_open_attrs('grievance-modal', [
-              'id' => (string) ($g['id'] ?? ''),
-              'subject' => (string) ($g['subject'] ?? ''),
-              'message' => (string) ($g['message'] ?? ''),
-              'status' => (string) ($g['status'] ?? 'Pending'),
-              'admin_remarks' => (string) ($g['admin_remarks'] ?? ''),
-              'employee' => trim((string) ($g['employee_name'] ?? '') . ' ' . ((string) ($g['employee_id'] ?? '') !== '' ? '(' . $g['employee_id'] . ')' : '')),
-            ], ['title' => 'Add Remarks', 'submit-label' => 'Save Remarks', 'focus' => 'g_admin_remarks']) ?>>Add Remarks</button>
+            <button class="btn sm ghost" <?= modal_open_attrs('grievance-modal', $gFill, ['reset' => 1, 'title' => 'View Grievance', 'submit-label' => 'Save']) ?>>View</button>
+            <button class="btn sm blue" <?= modal_open_attrs('grievance-modal', $gFill, ['reset' => 1, 'title' => 'Add Remarks / Status', 'submit-label' => 'Save', 'focus' => 'g_admin_remarks']) ?>>Add Remarks</button>
           </td>
         <?php endif; ?>
         <td><strong><?= h($g['subject'] ?? '') ?></strong></td>
@@ -171,20 +169,23 @@ render_header('Grievances', 'grievances');
       <?= csrf_field() ?><input type="hidden" name="action" value="remark"><input type="hidden" name="id" id="g_id">
       <div class="body">
         <div class="form-grid">
-          <label class="field full">Employee <input id="g_employee" readonly></label>
-          <label class="field full">Subject <input id="g_subject" readonly></label>
-          <label class="field full">Message <textarea id="g_message" readonly style="min-height:90px"></textarea></label>
-          <label class="field">Status
+          <div class="field full"><div style="font-size:12px;color:var(--text-muted)">Employee</div><div id="_g_employee" style="font-weight:700"></div></div>
+          <div class="field full"><div style="font-size:12px;color:var(--text-muted)">Subject</div><div id="_g_subject" style="font-weight:700"></div></div>
+          <div class="field full"><div style="font-size:12px;color:var(--text-muted)">Message</div><div id="_g_message" style="white-space:pre-wrap"></div></div>
+          <div class="field"><div style="font-size:12px;color:var(--text-muted)">Current Status</div><div id="_g_status_current"></div></div>
+          <div class="field full"><div style="font-size:12px;color:var(--text-muted)">Current Remarks</div><div id="_g_current_remarks" style="white-space:pre-wrap"></div></div>
+          <label class="field">Update Status (optional)
             <select name="status" id="g_status">
+              <option value="">- Keep current -</option>
               <?php foreach (['Pending', 'Open', 'In Review', 'Reviewed', 'Resolved', 'Closed'] as $s): ?><option value="<?= $s ?>"><?= $s ?></option><?php endforeach; ?>
             </select>
           </label>
-          <label class="field full">Admin / Super Admin Remarks <textarea name="admin_remarks" id="g_admin_remarks" style="min-height:110px" placeholder="Write your remarks for the employee..."></textarea></label>
+          <label class="field full">Add Remarks (optional) <textarea name="admin_remarks" id="g_admin_remarks" style="min-height:100px" placeholder="Write new remarks for the employee (leave blank to keep current remarks)..."></textarea></label>
         </div>
       </div>
       <footer>
         <button class="btn ghost" type="button" data-close-modal="grievance-modal">Cancel</button>
-        <button class="btn primary" type="submit">Save Remarks</button>
+        <button class="btn primary" type="submit">Save</button>
       </footer>
     </form>
   </div>

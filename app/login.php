@@ -78,6 +78,6 @@ if (is_post()) {
     document.getElementById('portal-input').value = b.dataset.portal;
   }));
 </script>
-<script src="<?= h(asset('js/portal.js')) ?>"></script>
+<script src="<?= h(asset('js/portal.js') . '?v=20261228-viewfix1') ?>"></script>
 </body>
 </html>

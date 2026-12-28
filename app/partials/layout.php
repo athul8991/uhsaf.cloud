@@ -108,7 +108,7 @@ function render_footer(): void
   window.UHSAF_NOTIF_PAGE = <?= json_encode(page_url('notifications')) ?>;
   window.UHSAF_POLL_MS = <?= (int) max(10000, (int) ($cfg['notification_poll_ms'] ?? 15000)) ?>;
 </script>
-<script src="<?= h(asset('js/portal.js') . '?v=20261228-grievance2') ?>"></script>
+<script src="<?= h(asset('js/portal.js') . '?v=20261228-viewfix1') ?>"></script>
 </body>
 </html>
 <?php
