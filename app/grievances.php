@@ -137,7 +137,15 @@ render_header('Grievances', 'grievances');
         <td><?= h(($g['remarked_by'] ?? '') ?: '-') ?><div class="muted" style="font-size:11px"><?= h(fmt_date($g['remarked_at'] ?? null, 'd M Y H:i')) ?></div></td>
         <td><?= h(fmt_date($g['created_at'] ?? null, 'd M Y')) ?></td>
         <?php if (is_admin()): ?>
-          <td>
+          <td class="row-actions">
+            <button class="btn sm ghost" <?= modal_open_attrs('grievance-modal', [
+              'id' => (string) ($g['id'] ?? ''),
+              'subject' => (string) ($g['subject'] ?? ''),
+              'message' => (string) ($g['message'] ?? ''),
+              'status' => (string) ($g['status'] ?? 'Pending'),
+              'admin_remarks' => (string) ($g['admin_remarks'] ?? ''),
+              'employee' => trim((string) ($g['employee_name'] ?? '') . ' ' . ((string) ($g['employee_id'] ?? '') !== '' ? '(' . $g['employee_id'] . ')' : '')),
+            ], ['title' => 'View Grievance', 'submit-label' => 'Save Remarks']) ?>>View</button>
             <button class="btn sm blue" <?= modal_open_attrs('grievance-modal', [
               'id' => (string) ($g['id'] ?? ''),
               'subject' => (string) ($g['subject'] ?? ''),
@@ -145,7 +153,7 @@ render_header('Grievances', 'grievances');
               'status' => (string) ($g['status'] ?? 'Pending'),
               'admin_remarks' => (string) ($g['admin_remarks'] ?? ''),
               'employee' => trim((string) ($g['employee_name'] ?? '') . ' ' . ((string) ($g['employee_id'] ?? '') !== '' ? '(' . $g['employee_id'] . ')' : '')),
-            ], ['title' => 'View Grievance / Add Remarks', 'submit-label' => 'Save Remarks']) ?>>View / Remarks</button>
+            ], ['title' => 'Add Remarks', 'submit-label' => 'Save Remarks', 'focus' => 'g_admin_remarks']) ?>>Add Remarks</button>
           </td>
         <?php endif; ?>
       </tr>

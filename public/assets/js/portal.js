@@ -204,7 +204,7 @@
     let lastUnread = parseInt((badge.textContent || '0').replace(/[^0-9]/g, ''), 10) || 0;
     let lastLatestId = null;
     let first = true;
-    const shouldRefresh = /\/(notifications|leaves|tasks|attendance|visits|dashboard)(\/|$)/.test(window.location.pathname);
+    const shouldRefresh = /\/(notifications|leaves|tasks|attendance|visits|dashboard|grievances)(\/|$)/.test(window.location.pathname);
 
     const showToast = (msg, href) => {
       const t = document.createElement(href ? 'a' : 'div');
