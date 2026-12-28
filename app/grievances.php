@@ -123,20 +123,14 @@ render_header('Grievances', 'grievances');
 <?php else: ?>
   <table>
     <thead><tr>
-      <?php if (is_admin()): ?><th>Employee</th><?php endif; ?>
-      <th>Subject</th><th>Message</th><th>Status</th><th>Admin Remarks</th><th>Remarked By</th><th>Date</th><?php if (is_admin()): ?><th>Action</th><?php endif; ?>
+      <?php if (is_admin()): ?><th>Employee</th><th>Action</th><?php endif; ?>
+      <th>Subject</th><th>Message</th><th>Status</th><th>Admin Remarks</th><th>Remarked By</th><th>Date</th>
     </tr></thead>
     <tbody>
     <?php foreach ($rows as $g): ?>
       <tr>
-        <?php if (is_admin()): ?><td><?= h($g['employee_name'] ?? '') ?><div class="muted" style="font-size:11px"><?= h($g['employee_id'] ?? '') ?></div></td><?php endif; ?>
-        <td><strong><?= h($g['subject'] ?? '') ?></strong></td>
-        <td style="max-width:260px;white-space:normal"><?= h($g['message'] ?? '') ?></td>
-        <td><?= status_badge($g['status'] ?? 'Pending') ?></td>
-        <td style="max-width:260px;white-space:normal"><?= h(($g['admin_remarks'] ?? '') ?: '-') ?></td>
-        <td><?= h(($g['remarked_by'] ?? '') ?: '-') ?><div class="muted" style="font-size:11px"><?= h(fmt_date($g['remarked_at'] ?? null, 'd M Y H:i')) ?></div></td>
-        <td><?= h(fmt_date($g['created_at'] ?? null, 'd M Y')) ?></td>
         <?php if (is_admin()): ?>
+          <td><?= h($g['employee_name'] ?? '') ?><div class="muted" style="font-size:11px"><?= h($g['employee_id'] ?? '') ?></div></td>
           <td class="row-actions">
             <button class="btn sm ghost" <?= modal_open_attrs('grievance-modal', [
               'id' => (string) ($g['id'] ?? ''),
@@ -156,6 +150,12 @@ render_header('Grievances', 'grievances');
             ], ['title' => 'Add Remarks', 'submit-label' => 'Save Remarks', 'focus' => 'g_admin_remarks']) ?>>Add Remarks</button>
           </td>
         <?php endif; ?>
+        <td><strong><?= h($g['subject'] ?? '') ?></strong></td>
+        <td style="max-width:260px;white-space:normal"><?= h($g['message'] ?? '') ?></td>
+        <td><?= badge($g['status'] ?? 'Pending') ?></td>
+        <td style="max-width:260px;white-space:normal"><?= h(($g['admin_remarks'] ?? '') ?: '-') ?></td>
+        <td><?= h(($g['remarked_by'] ?? '') ?: '-') ?><div class="muted" style="font-size:11px"><?= h(fmt_date($g['remarked_at'] ?? null, 'd M Y H:i')) ?></div></td>
+        <td><?= h(fmt_date($g['created_at'] ?? null, 'd M Y')) ?></td>
       </tr>
     <?php endforeach; ?>
     </tbody>
