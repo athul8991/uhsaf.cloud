@@ -139,7 +139,7 @@ render_header('Grievances', 'grievances');
               'id' => (string) ($g['id'] ?? ''),
               '_g_employee' => trim((string) ($g['employee_name'] ?? '') . ' ' . ((string) ($g['employee_id'] ?? '') !== '' ? '(' . $g['employee_id'] . ')' : '')),
               '_g_subject' => (string) ($g['subject'] ?? ''),
-              '_g_message' => (string) ($g['message'] ?? ''),
+              '_g_message' => substr ((string) ($g['message'] ?? ''), 0,10). '...',
               '_g_status_current' => (string) ($g['status'] ?? 'Pending'),
               '_g_current_remarks' => (string) ($g['admin_remarks'] ?? ''),
           ]; ?>
