@@ -17,7 +17,7 @@ if (is_post()) {
             if (!$row) throw new RuntimeException('Grievance not found.');
             $remarks = trim((string) post('admin_remarks', ''));
             $status = trim((string) post('status', 'Reviewed'));
-            if (!in_array($status, ['Open', 'In Review', 'Reviewed', 'Resolved', 'Closed'], true)) $status = 'Reviewed';
+            if (!in_array($status, ['Pending', 'Open', 'In Review', 'Reviewed', 'Resolved', 'Closed'], true)) $status = 'Reviewed';
             noco()->update('grievances', $id, [
                 'admin_remarks' => $remarks,
                 'status' => $status,
@@ -49,7 +49,7 @@ if (is_post()) {
                 'employee_name'      => $empName,
                 'subject'            => $subject,
                 'message'            => $message,
-                'status'             => 'Open',
+                'status'             => 'Pending',
             ]);
             $who = trim($empName . ($empCode !== '' ? " ($empCode)" : ''));
             notify_admins('New Grievance', ($who !== '' ? $who : 'An employee') . ' submitted a grievance: ' . $subject . '.', 'grievances');
@@ -83,7 +83,7 @@ if ($statusFilter !== '') {
     $rows = array_values(array_filter($rows, fn($g) => strtolower((string) ($g['status'] ?? '')) === strtolower($statusFilter)));
 }
 $total = count($allRows);
-$open = count(array_filter($allRows, fn($g) => strtolower((string) ($g['status'] ?? 'Open')) === 'open'));
+$open = count(array_filter($allRows, fn($g) => in_array(strtolower((string) ($g['status'] ?? 'Pending')), ['pending', 'open'], true)));
 $resolved = count(array_filter($allRows, fn($g) => in_array(strtolower((string) ($g['status'] ?? '')), ['resolved', 'closed'], true)));
 
 render_header('Grievances', 'grievances');
@@ -100,7 +100,7 @@ render_header('Grievances', 'grievances');
 
 <div class="stats" style="margin-bottom:18px">
   <div class="stat"><div class="label">Total</div><div class="value"><?= $total ?></div><div class="muted">All grievances</div></div>
-  <div class="stat"><div class="label">Open</div><div class="value"><?= $open ?></div><div class="muted">Need review</div></div>
+  <div class="stat"><div class="label">Pending / Open</div><div class="value"><?= $open ?></div><div class="muted">Need review</div></div>
   <div class="stat"><div class="label">Resolved / Closed</div><div class="value"><?= $resolved ?></div><div class="muted">Completed</div></div>
 </div>
 
@@ -109,7 +109,7 @@ render_header('Grievances', 'grievances');
   <?php suggestions_datalist($allRows, ['employee_name', 'employee_id', 'subject', 'status', 'admin_remarks'], 'grievance-suggestions'); ?>
   <select name="status">
     <option value="">All statuses</option>
-    <?php foreach (['Open', 'In Review', 'Reviewed', 'Resolved', 'Closed'] as $s): ?>
+    <?php foreach (['Pending', 'Open', 'In Review', 'Reviewed', 'Resolved', 'Closed'] as $s): ?>
       <option value="<?= $s ?>" <?= $statusFilter === $s ? 'selected' : '' ?>><?= $s ?></option>
     <?php endforeach; ?>
   </select>
@@ -132,20 +132,20 @@ render_header('Grievances', 'grievances');
         <?php if (is_admin()): ?><td><?= h($g['employee_name'] ?? '') ?><div class="muted" style="font-size:11px"><?= h($g['employee_id'] ?? '') ?></div></td><?php endif; ?>
         <td><strong><?= h($g['subject'] ?? '') ?></strong></td>
         <td style="max-width:260px;white-space:normal"><?= h($g['message'] ?? '') ?></td>
-        <td><?= status_badge($g['status'] ?? 'Open') ?></td>
+        <td><?= status_badge($g['status'] ?? 'Pending') ?></td>
         <td style="max-width:260px;white-space:normal"><?= h(($g['admin_remarks'] ?? '') ?: '-') ?></td>
         <td><?= h(($g['remarked_by'] ?? '') ?: '-') ?><div class="muted" style="font-size:11px"><?= h(fmt_date($g['remarked_at'] ?? null, 'd M Y H:i')) ?></div></td>
         <td><?= h(fmt_date($g['created_at'] ?? null, 'd M Y')) ?></td>
         <?php if (is_admin()): ?>
           <td>
-            <button class="btn sm ghost" <?= modal_open_attrs('grievance-modal', [
+            <button class="btn sm blue" <?= modal_open_attrs('grievance-modal', [
               'id' => (string) ($g['id'] ?? ''),
               'subject' => (string) ($g['subject'] ?? ''),
               'message' => (string) ($g['message'] ?? ''),
-              'status' => (string) ($g['status'] ?? 'Open'),
+              'status' => (string) ($g['status'] ?? 'Pending'),
               'admin_remarks' => (string) ($g['admin_remarks'] ?? ''),
               'employee' => trim((string) ($g['employee_name'] ?? '') . ' ' . ((string) ($g['employee_id'] ?? '') !== '' ? '(' . $g['employee_id'] . ')' : '')),
-            ], ['title' => 'Review Grievance', 'submit-label' => 'Save Remarks']) ?>>Review</button>
+            ], ['title' => 'View Grievance / Add Remarks', 'submit-label' => 'Save Remarks']) ?>>View / Remarks</button>
           </td>
         <?php endif; ?>
       </tr>
@@ -168,7 +168,7 @@ render_header('Grievances', 'grievances');
           <label class="field full">Message <textarea id="g_message" readonly style="min-height:90px"></textarea></label>
           <label class="field">Status
             <select name="status" id="g_status">
-              <?php foreach (['Open', 'In Review', 'Reviewed', 'Resolved', 'Closed'] as $s): ?><option value="<?= $s ?>"><?= $s ?></option><?php endforeach; ?>
+              <?php foreach (['Pending', 'Open', 'In Review', 'Reviewed', 'Resolved', 'Closed'] as $s): ?><option value="<?= $s ?>"><?= $s ?></option><?php endforeach; ?>
             </select>
           </label>
           <label class="field full">Admin / Super Admin Remarks <textarea name="admin_remarks" id="g_admin_remarks" style="min-height:110px" placeholder="Write your remarks for the employee..."></textarea></label>

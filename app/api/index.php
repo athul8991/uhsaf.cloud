@@ -541,7 +541,7 @@ try {
             'employee_name' => (string) ($emp['full_name'] ?? ''),
             'subject' => $subject,
             'message' => $message,
-            'status' => 'Open',
+            'status' => 'Pending',
         ]));
         $who = trim((string) ($emp['full_name'] ?? '') . (((string) ($emp['employee_id'] ?? '')) !== '' ? ' (' . $emp['employee_id'] . ')' : ''));
         notify_admins('New Grievance', ($who !== '' ? $who : 'An employee') . ' submitted a grievance: ' . $subject . '.', 'grievances');
@@ -549,7 +549,7 @@ try {
             'id' => (string) ($created['id'] ?? ''),
             'subject' => (string) ($created['subject'] ?? $subject),
             'message' => (string) ($created['message'] ?? $message),
-            'status' => (string) ($created['status'] ?? 'Open'),
+            'status' => (string) ($created['status'] ?? 'Pending'),
             'admin_remarks' => (string) ($created['admin_remarks'] ?? ''),
             'remarked_by' => (string) ($created['remarked_by'] ?? ''),
             'remarked_at' => (string) ($created['remarked_at'] ?? ''),
