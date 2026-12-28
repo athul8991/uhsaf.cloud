@@ -75,10 +75,35 @@ foreach ($rows as $ev) {
     if ($d !== '' && $d < $today) $completedEvents++;
     else $pendingEvents++; // today/future/unscheduled treated as pending
 }
+$registrations = safe_list('registrations');
+$totalStudents = count($registrations);
+$participatedStudents = 0;
+$waitingStudents = 0;
+$regByEvent = [];
+$isParticipated = static function (array $r): bool {
+    $st = strtolower(trim((string) ($r['status'] ?? ($r['participation_status'] ?? ($r['participated'] ?? '')))));
+    return in_array($st, ['participated', 'present', 'attended', 'yes', '1', 'true'], true);
+};
+foreach ($registrations as $r) {
+    $st = strtolower(trim((string) ($r['status'] ?? ($r['participation_status'] ?? ($r['participated'] ?? '')))));
+    if ($isParticipated($r)) $participatedStudents++;
+    else $waitingStudents++;
+    $en = trim((string) ($r['event_name'] ?? ''));
+    if ($en !== '') {
+        $key = strtolower($en);
+        if (!isset($regByEvent[$key])) $regByEvent[$key] = ['total' => 0, 'participated' => 0, 'waiting' => 0];
+        $regByEvent[$key]['total']++;
+        if ($isParticipated($r)) $regByEvent[$key]['participated']++;
+        else $regByEvent[$key]['waiting']++;
+    }
+}
 $eventStats = [
-    ['label' => 'Total Events', 'num' => $totalEvents, 'ico' => '◈', 'cls' => 'saffron'],
-    ['label' => 'Completed', 'num' => $completedEvents, 'ico' => '✓', 'cls' => 'green'],
-    ['label' => 'Pending', 'num' => $pendingEvents, 'ico' => '◷', 'cls' => ''],
+    ['label' => 'Total Events', 'num' => $totalEvents, 'ico' => '&#9673;', 'cls' => 'saffron'],
+    ['label' => 'Completed', 'num' => $completedEvents, 'ico' => '&#10003;', 'cls' => 'green'],
+    ['label' => 'Pending', 'num' => $pendingEvents, 'ico' => '&#9788;', 'cls' => ''],
+    ['label' => 'Total Students', 'num' => $totalStudents, 'ico' => '&#9786;', 'cls' => 'saffron'],
+    ['label' => 'Participated Students', 'num' => $participatedStudents, 'ico' => '&#10003;', 'cls' => 'green'],
+    ['label' => 'Waiting Students', 'num' => $waitingStudents, 'ico' => '&#8986;', 'cls' => 'blue'],
 ];
 $empById = [];
 $empByCode = [];
@@ -131,11 +156,13 @@ render_header('Events', 'events');
 <div class="table-wrap">
 <?php if (!$rows): ?><div class="empty"><span class="em-ico">*</span>No events scheduled yet.</div><?php else: ?>
   <table>
-    <thead><tr><th>Event</th><th>Date</th><th>Time</th><th>Location</th><th>Host</th><th>Employee</th><th>Feedback</th><th>Actions</th></tr></thead>
+    <thead><tr><th>Event</th><th>Students (Total / Part. / Wait.)</th><th>Date</th><th>Time</th><th>Location</th><th>Host</th><th>Employee</th><th>Feedback</th><th>Actions</th></tr></thead>
     <tbody>
     <?php foreach ($rows as $r): ?>
       <tr>
         <td><strong><?= h($r['event_name'] ?: '') ?></strong></td>
+        <?php $rc = $regByEvent[strtolower(trim((string) ($r['event_name'] ?? '')))] ?? ['total' => 0, 'participated' => 0, 'waiting' => 0]; ?>
+        <td><?= (int) $rc['total'] ?> <span class="muted">(<?= (int) $rc['participated'] ?> / <?= (int) $rc['waiting'] ?>)</span></td>
         <td><?= h(fmt_date($r['event_date'] ?? null)) ?></td>
         <td><?= h(fmt_time($r['event_time'] ?? null)) ?></td>
         <td><?= h($r['location'] ?: '') ?></td>

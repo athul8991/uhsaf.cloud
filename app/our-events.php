@@ -44,6 +44,30 @@ if (is_post()) {
 }
 
 $rows = safe_list('our_events');
+$allRegistrations = safe_list('registrations');
+$regByItem = [];
+$participatedTotal = 0;
+$waitingTotal = 0;
+foreach ($allRegistrations as $r) {
+    $item = trim((string) ($r['event_item'] ?? ($r['event_name'] ?? '')));
+    $st = strtolower(trim((string) ($r['status'] ?? ($r['participation_status'] ?? ($r['participated'] ?? '')))));
+    $isP = in_array($st, ['participated', 'present', 'attended', 'yes', '1', 'true'], true);
+    if ($isP) $participatedTotal++; else $waitingTotal++;
+    if ($item !== '') {
+        $key = strtolower($item);
+        if (!isset($regByItem[$key])) $regByItem[$key] = ['total' => 0, 'participated' => 0, 'waiting' => 0];
+        $regByItem[$key]['total']++;
+        if ($isP) $regByItem[$key]['participated']++;
+        else $regByItem[$key]['waiting']++;
+    }
+}
+$totalStudents = count($allRegistrations);
+$ourEventStats = [
+    ['label' => 'Total Event Items', 'num' => count($rows), 'ico' => '&#9673;', 'cls' => 'saffron'],
+    ['label' => 'Total Students', 'num' => $totalStudents, 'ico' => '&#9786;', 'cls' => 'saffron'],
+    ['label' => 'Participated Students', 'num' => $participatedTotal, 'ico' => '&#10003;', 'cls' => 'green'],
+    ['label' => 'Waiting Students', 'num' => $waitingTotal, 'ico' => '&#8986;', 'cls' => 'blue'],
+];
 
 render_header('Event - Items', 'our-events');
 ?>
@@ -55,14 +79,27 @@ render_header('Event - Items', 'our-events');
   </div>
 </div>
 
+<div class="stats">
+<?php foreach ($ourEventStats as $st): ?>
+  <div class="card tilt stat <?= h($st['cls']) ?>">
+    <div class="icon"><?= $st['ico'] ?></div>
+    <div><div class="num"><?= (int) $st['num'] ?></div><div class="lbl"><?= h($st['label']) ?></div></div>
+  </div>
+<?php endforeach; ?>
+</div>
+
 <div class="table-wrap">
 <?php if (!$rows): ?><div class="empty"><span class="em-ico">*</span>No event items saved yet.</div><?php else: ?>
   <table>
-    <thead><tr><th>Event Name</th><th>Created Date</th><th>Created By</th><th>Status</th><th>Actions</th></tr></thead>
+    <thead><tr><th>Event Item</th><th>Total Students</th><th>Participated</th><th>Waiting</th><th>Created Date</th><th>Created By</th><th>Status</th><th>Actions</th></tr></thead>
     <tbody>
     <?php foreach ($rows as $r): ?>
       <tr>
         <td><strong><?= h($r['event_name'] ?: '-') ?></strong></td>
+        <?php $ic = $regByItem[strtolower(trim((string) ($r['event_name'] ?? '')))] ?? ['total' => 0, 'participated' => 0, 'waiting' => 0]; ?>
+        <td><strong><?= (int) $ic['total'] ?></strong></td>
+        <td><?= (int) $ic['participated'] ?></td>
+        <td><?= (int) $ic['waiting'] ?></td>
         <td><?= h(fmt_date($r['created_at'] ?? null)) ?></td>
         <td><?= h($r['created_by'] ?? $r['who'] ?? '-') ?></td>
         <td><?= badge($r['status'] ?? 'Active') ?></td>
@@ -98,7 +135,7 @@ render_header('Event - Items', 'our-events');
       <?= csrf_field() ?><input type="hidden" name="action" value="save">
       <input type="hidden" name="id" value="">
       <div class="body"><div class="form-grid">
-        <label class="field full">Event name <input name="event_name" required value="" placeholder="e.g. Drawing"></label>
+        <label class="field full">Event item <input name="event_name" required value="" placeholder="e.g. Drawing"></label>
         <label class="field">Status
           <select name="status">
             <?php foreach (['Active','Inactive'] as $s): ?>

@@ -93,3 +93,7 @@ ALTER TABLE employees ADD COLUMN IF NOT EXISTS certificate_file VARCHAR(255) DEF
 ALTER TABLE employees ADD COLUMN IF NOT EXISTS background_verification VARCHAR(120) DEFAULT NULL;
 ALTER TABLE employees ADD COLUMN IF NOT EXISTS background_verification_notes TEXT DEFAULT NULL;
 ALTER TABLE employees ADD COLUMN IF NOT EXISTS profile_image VARCHAR(255) DEFAULT NULL;
+
+-- Student registrations (additive; safe on existing installs)
+ALTER TABLE registrations ADD COLUMN IF NOT EXISTS event_item VARCHAR(200) DEFAULT NULL;
+ALTER TABLE registrations ADD COLUMN IF NOT EXISTS status VARCHAR(40) DEFAULT NULL;

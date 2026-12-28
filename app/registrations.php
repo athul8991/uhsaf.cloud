@@ -46,8 +46,10 @@ if (is_post()) {
             'district'     => trim((string) post('district', '')),
             'area'         => trim((string) post('area', '')),
             'event_name'   => trim((string) post('event_name', '')),
+            'event_item'   => trim((string) post('event_item', '')),
             'phone_number' => trim((string) post('phone_number', '')),
             'amount'       => post('amount', '') !== '' ? (float) post('amount') : null,
+            'status'       => in_array((string) post('status', 'Registered'), ['Registered', 'Participated', 'Waiting'], true) ? (string) post('status', 'Registered') : 'Registered',
             'school_name'  => $schoolName,
             'school_id'    => null,
         ]);
@@ -63,17 +65,17 @@ $rows = safe_list('registrations');
 $allRows = $rows;
 $registeredCount = count($allRows);
 $participatedCount = 0;
-$pendingCount = 0;
+$waitingCount = 0;
 foreach ($allRows as $r) {
     $st = strtolower(trim((string) ($r['status'] ?? ($r['participation_status'] ?? ($r['participated'] ?? '')))));
     if (in_array($st, ['participated', 'present', 'attended', 'yes', '1', 'true'], true)) $participatedCount++;
-    elseif (in_array($st, ['pending', 'not participated', 'absent', 'no', '0', 'false', ''], true)) $pendingCount++;
-    else $pendingCount++; // unknown status defaults to pending bucket
+    elseif (in_array($st, ['waiting', 'pending', 'waitlist', 'not participated', 'absent', 'no', '0', 'false', ''], true)) $waitingCount++;
+    else $waitingCount++;
 }
 $regStats = [
-    ['label' => 'Registered Students', 'num' => $registeredCount, 'ico' => '✎', 'cls' => 'saffron'],
-    ['label' => 'Participated', 'num' => $participatedCount, 'ico' => '✓', 'cls' => 'green'],
-    ['label' => 'Pending', 'num' => $pendingCount, 'ico' => '◷', 'cls' => ''],
+    ['label' => 'Total Students', 'num' => $registeredCount, 'ico' => '&#9673;', 'cls' => 'saffron'],
+    ['label' => 'Participated Students', 'num' => $participatedCount, 'ico' => '&#10003;', 'cls' => 'green'],
+    ['label' => 'Waiting Students', 'num' => $waitingCount, 'ico' => '&#9788;', 'cls' => 'blue'],
 ];
 $q = strtolower(trim((string) get_param('q', '')));
 if ($q !== '') {
@@ -81,9 +83,11 @@ if ($q !== '') {
         str_contains(strtolower((string) ($r['student_name'] ?? '')), $q) ||
         str_contains(strtolower((string) ($r['school_name'] ?? '')), $q) ||
         str_contains(strtolower((string) ($r['event_name'] ?? '')), $q) ||
+        str_contains(strtolower((string) ($r['event_item'] ?? '')), $q) ||
         str_contains(strtolower((string) ($r['district'] ?? '')), $q) ||
         str_contains(strtolower((string) ($r['area'] ?? '')), $q) ||
-        str_contains(strtolower((string) ($r['phone_number'] ?? '')), $q)
+        str_contains(strtolower((string) ($r['phone_number'] ?? '')), $q) ||
+        str_contains(strtolower((string) ($r['status'] ?? '')), $q)
     ));
 }
 $totalAmount = array_sum(array_map(fn($r) => (float) ($r['amount'] ?? 0), $rows));
@@ -110,7 +114,7 @@ render_header('Student Registrations', 'registrations');
 
 <form class="search-bar" method="get" action="<?= h(page_url('registrations')) ?>">
   <input type="search" name="q" list="registrations-suggestions" autocomplete="off" placeholder="Search student, school, event, district, area..." value="<?= h(get_param('q', '')) ?>">
-  <?php suggestions_datalist($allRows, ['student_name', 'school_name', 'event_name', 'district', 'area', 'phone_number'], 'registrations-suggestions'); ?>
+  <?php suggestions_datalist($allRows, ['student_name', 'school_name', 'event_name', 'event_item', 'district', 'area', 'phone_number', 'status'], 'registrations-suggestions'); ?>
   <button class="btn blue sm" type="submit">Search</button>
   <a class="btn ghost sm" href="<?= h(page_url('registrations')) ?>">Clear</a>
 </form>
@@ -118,7 +122,7 @@ render_header('Student Registrations', 'registrations');
 <div class="table-wrap">
 <?php if (!$rows): ?><div class="empty"><span class="em-ico">*</span>No registrations found.</div><?php else: ?>
   <table>
-    <thead><tr><th>Student</th><th>District</th><th>Area</th><th>Event</th><th>Phone</th><th>Amount</th><th>School (Visited)</th><th>Created</th><?php if (is_super()): ?><th></th><?php endif; ?></tr></thead>
+    <thead><tr><th>Student</th><th>District</th><th>Area</th><th>Event Name</th><th>Event Item</th><th>Status</th><th>Phone</th><th>Amount</th><th>School (Visited)</th><th>Created</th><?php if (is_super()): ?><th></th><?php endif; ?></tr></thead>
     <tbody>
     <?php foreach ($rows as $r): ?>
       <tr>
@@ -126,6 +130,8 @@ render_header('Student Registrations', 'registrations');
         <td><?= h($r['district'] ?: '-') ?></td>
         <td><?= h($r['area'] ?: '-') ?></td>
         <td><?= h($r['event_name'] ?: '-') ?></td>
+        <td><?= h($r['event_item'] ?: '-') ?></td>
+        <td><?= badge($r['status'] ?? 'Registered') ?></td>
         <td><?= h($r['phone_number'] ?: '-') ?></td>
         <td><?= h($r['amount'] ?? '-') ?></td>
         <td><?= h($r['school_name'] ?: '-') ?></td>
@@ -147,11 +153,33 @@ render_header('Student Registrations', 'registrations');
         <label class="field">Student name <input name="student_name" required></label>
         <label class="field">District <input name="district"></label>
         <label class="field">Area <input name="area"></label>
-        <label class="field">Event name 
-          <select name="event_name">
+        <label class="field">Event name
+          <select name="event_name" required>
             <option value="">- Select event -</option>
+            <?php
+              $regEventNames = [];
+              foreach (safe_list('events') as $ev) {
+                  $en = trim((string) ($ev['event_name'] ?? ''));
+                  if ($en !== '' && !in_array($en, $regEventNames, true)) $regEventNames[] = $en;
+              }
+              sort($regEventNames, SORT_NATURAL | SORT_FLAG_CASE);
+              foreach ($regEventNames as $en): ?>
+              <option value="<?= h($en) ?>"><?= h($en) ?></option>
+            <?php endforeach; ?>
+          </select>
+        </label>
+        <label class="field">Event item
+          <select name="event_item">
+            <option value="">- Select event item -</option>
             <?php foreach ($ourEvents as $ev): ?>
               <option value="<?= h($ev['event_name'] ?? '') ?>"><?= h($ev['event_name'] ?? '') ?></option>
+            <?php endforeach; ?>
+          </select>
+        </label>
+        <label class="field">Status
+          <select name="status">
+            <?php foreach (['Registered','Participated','Waiting'] as $st): ?>
+              <option value="<?= h($st) ?>"><?= h($st) ?></option>
             <?php endforeach; ?>
           </select>
         </label>
