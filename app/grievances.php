@@ -89,6 +89,14 @@ if ($statusFilter !== '') {
 $total = count($allRows);
 $open = count(array_filter($allRows, fn($g) => in_array(strtolower((string) ($g['status'] ?? 'Pending')), ['pending', 'open'], true)));
 $resolved = count(array_filter($allRows, fn($g) => in_array(strtolower((string) ($g['status'] ?? '')), ['resolved', 'closed'], true)));
+$inReview = count(array_filter($allRows, fn($g) => in_array(strtolower((string) ($g['status'] ?? '')), ['in review', 'reviewed'], true)));
+
+$grievanceStats = [
+    ['label' => 'Total', 'num' => $total, 'ico' => '&#9673;', 'cls' => 'saffron'],
+    ['label' => 'Pending / Open', 'num' => $open, 'ico' => '&#9788;', 'cls' => ''],
+    ['label' => 'In Review / Reviewed', 'num' => $inReview, 'ico' => '&#9998;', 'cls' => 'green'],
+    ['label' => 'Resolved / Closed', 'num' => $resolved, 'ico' => '&#10003;', 'cls' => 'blue'],
+];
 
 render_header('Grievances', 'grievances');
 ?>
@@ -102,10 +110,13 @@ render_header('Grievances', 'grievances');
   </div>
 </div>
 
-<div class="stats" style="margin-bottom:18px">
-  <div class="stat"><div class="label">Total</div><div class="value"><?= $total ?></div><div class="muted">All grievances</div></div>
-  <div class="stat"><div class="label">Pending / Open</div><div class="value"><?= $open ?></div><div class="muted">Need review</div></div>
-  <div class="stat"><div class="label">Resolved / Closed</div><div class="value"><?= $resolved ?></div><div class="muted">Completed</div></div>
+<div class="stats">
+<?php foreach ($grievanceStats as $s): ?>
+  <div class="card tilt stat <?= h($s['cls']) ?>">
+    <div class="icon"><?= $s['ico'] ?></div>
+    <div><div class="num"><?= (int) $s['num'] ?></div><div class="lbl"><?= h($s['label']) ?></div></div>
+  </div>
+<?php endforeach; ?>
 </div>
 
 <form class="search-bar" method="get" action="<?= h(page_url('grievances')) ?>">
@@ -127,7 +138,8 @@ render_header('Grievances', 'grievances');
 <?php else: ?>
   <table>
     <thead><tr>
-      <?php if (is_admin()): ?><th>Employee</th><th>Action</th><?php endif; ?>
+      <?php if (is_admin()): ?><th>Employee</th><?php endif; ?>
+      <th>Action</th>
       <th>Subject</th><th>Message</th><th>Status</th><th>Admin Remarks</th><th>Remarked By</th><th>Date</th>
     </tr></thead>
     <tbody>
@@ -135,21 +147,35 @@ render_header('Grievances', 'grievances');
       <tr>
         <?php if (is_admin()): ?>
           <td><?= h($g['employee_name'] ?? '') ?><div class="muted" style="font-size:11px"><?= h($g['employee_id'] ?? '') ?></div></td>
-          <?php $gFill = [
+        <?php endif; ?>
+        <?php
+          $gFill = [
               'id' => (string) ($g['id'] ?? ''),
               '_g_employee' => trim((string) ($g['employee_name'] ?? '') . ' ' . ((string) ($g['employee_id'] ?? '') !== '' ? '(' . $g['employee_id'] . ')' : '')),
               '_g_subject' => (string) ($g['subject'] ?? ''),
               '_g_message' => (string) ($g['message'] ?? ''),
               '_g_status_current' => (string) ($g['status'] ?? 'Pending'),
               '_g_current_remarks' => (string) ($g['admin_remarks'] ?? ''),
-          ]; ?>
-          <td class="row-actions">
+          ];
+          $empViewFill = [
+              '_gv_subject' => (string) ($g['subject'] ?? ''),
+              '_gv_message' => (string) ($g['message'] ?? ''),
+              '_gv_status' => (string) ($g['status'] ?? 'Pending'),
+              '_gv_remarks' => (string) (($g['admin_remarks'] ?? '') ?: 'No remarks yet.'),
+              '_gv_remarked_by' => trim((string) ($g['remarked_by'] ?? '') . ((string) ($g['remarked_at'] ?? '') !== '' ? ' (' . fmt_date($g['remarked_at'] ?? null, 'd M Y H:i') . ')' : '')),
+              '_gv_date' => fmt_date($g['created_at'] ?? null, 'd M Y'),
+          ];
+        ?>
+        <td class="row-actions">
+          <?php if (is_admin()): ?>
             <button class="btn sm ghost" <?= modal_open_attrs('grievance-modal', $gFill, ['reset' => 1, 'title' => 'View Grievance', 'submit-label' => 'Save']) ?>>View</button>
             <button class="btn sm blue" <?= modal_open_attrs('grievance-modal', $gFill, ['reset' => 1, 'title' => 'Add Remarks / Status', 'submit-label' => 'Save', 'focus' => 'g_admin_remarks']) ?>>Add Remarks</button>
-          </td>
-        <?php endif; ?>
+          <?php else: ?>
+            <button class="btn sm ghost" <?= modal_open_attrs('grievance-view-modal', $empViewFill, ['reset' => 1, 'title' => 'Grievance Details']) ?>>View</button>
+          <?php endif; ?>
+        </td>
         <td><strong><?= h($g['subject'] ?? '') ?></strong></td>
-        <td style="max-width:260px;white-space:normal"><?= substr(h($g['message'] ?? ''),0,10).'...' ?></td>
+        <td style="max-width:260px;white-space:normal"><?= h(u_substr((string) ($g['message'] ?? ''), 0, 80)) ?><?= mb_strlen((string) ($g['message'] ?? '')) > 80 ? '...' : '' ?></td>
         <td><?= badge($g['status'] ?? 'Pending') ?></td>
         <td style="max-width:260px;white-space:normal"><?= h(($g['admin_remarks'] ?? '') ?: '-') ?></td>
         <td><?= h(($g['remarked_by'] ?? '') ?: '-') ?><div class="muted" style="font-size:11px"><?= h(fmt_date($g['remarked_at'] ?? null, 'd M Y H:i')) ?></div></td>
@@ -193,6 +219,23 @@ render_header('Grievances', 'grievances');
 <?php endif; ?>
 
 <?php if (!is_admin()): ?>
+<div class="modal-backdrop" id="grievance-view-modal" hidden>
+  <div class="modal">
+    <header><h3>Grievance Details</h3><button class="btn ghost sm" type="button" data-close-modal="grievance-view-modal">x</button></header>
+    <div class="body">
+      <div class="form-grid">
+        <div class="field full"><div style="font-size:12px;color:var(--text-muted)">Subject</div><div id="_gv_subject" style="font-weight:700"></div></div>
+        <div class="field full"><div style="font-size:12px;color:var(--text-muted)">Message</div><div id="_gv_message" style="white-space:pre-wrap"></div></div>
+        <div class="field"><div style="font-size:12px;color:var(--text-muted)">Status</div><div id="_gv_status"></div></div>
+        <div class="field"><div style="font-size:12px;color:var(--text-muted)">Submitted</div><div id="_gv_date"></div></div>
+        <div class="field full"><div style="font-size:12px;color:var(--text-muted)">Admin / Super Admin Remarks</div><div id="_gv_remarks" style="white-space:pre-wrap"></div></div>
+        <div class="field full"><div style="font-size:12px;color:var(--text-muted)">Remarked By</div><div id="_gv_remarked_by"></div></div>
+      </div>
+    </div>
+    <footer><button class="btn ghost" type="button" data-close-modal="grievance-view-modal">Close</button></footer>
+  </div>
+</div>
+
 <div class="modal-backdrop" id="grievance-add-modal" hidden>
   <div class="modal">
     <header><h3>New Grievance</h3><button class="btn ghost sm" type="button" data-close-modal="grievance-add-modal">x</button></header>
