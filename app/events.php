@@ -55,6 +55,10 @@ if (is_post()) {
             // Never trust browser values: every ID must exist in our_events and be Active (or already on this event).
             [$validItemIds, $selectedItemNames] = validate_event_dropdown_item_ids($submittedItems, $allOurEvents, $id, $alreadySelectedIds);
 
+            $hostName = trim((string) post('host_name', ''));
+            $coordName = trim((string) post('coordinator_name', ''));
+            $coordNumber = trim((string) post('coordinator_number', ''));
+
             $hallTicketDate = trim((string) post('hall_ticket_date', ''));
             if ($hallTicketDate !== '') {
                 $dt = DateTime::createFromFormat('Y-m-d', $hallTicketDate);
@@ -70,10 +74,12 @@ if (is_post()) {
                 'event_date'         => post('event_date') ?: null,
                 'event_time'         => post('event_time') ?: null,
                 'hall_ticket_date'   => $hallTicketDate,
-                'host_name'          => trim((string) post('host_name', '')),
+                'host_name'          => $hostName,
                 'employee_record_id' => $recordId !== '' ? $recordId : null,
                 'employee_id'        => $empCode,
                 'employee_name'      => $empName,
+                'coordinator_name'   => $coordName !== '' ? $coordName : null,
+                'coordinator_number' => $coordNumber !== '' ? $coordNumber : null,
                 'event_items'        => json_encode(array_values($validItemIds), JSON_UNESCAPED_UNICODE),
             ];
             if ($id !== '') {
@@ -83,6 +89,8 @@ if (is_post()) {
                 $created = store()->create('events', $data);
                 $savedEventId = (int) ($created['id'] ?? 0);
             }
+            // Keep the host school's coordinator details (and field_app visit data) in sync when provided.
+            sync_event_coordinator_to_school_visits($hostName, $coordName, $coordNumber);
             // Keep our_events.event_id in sync so these items appear under this Event in Student Registration.
             $otherAffectedEventIds = $savedEventId > 0
                 ? sync_our_events_for_event($savedEventId, $validItemIds, $allOurEvents)
@@ -110,6 +118,8 @@ if (is_post()) {
         $msg = $e->getMessage();
         if (str_contains($msg, 'hall_ticket_date') && (str_contains($msg, 'Unknown column') || str_contains($msg, '1054'))) {
             $msg = 'Database column events.hall_ticket_date is missing. Please run migration_event_hall_ticket_date.sql in phpMyAdmin first.';
+        } elseif ((str_contains($msg, 'coordinator_name') || str_contains($msg, 'coordinator_number')) && (str_contains($msg, 'Unknown column') || str_contains($msg, '1054'))) {
+            $msg = 'Database columns events.coordinator_name / events.coordinator_number are missing. Please run migration_event_coordinator.sql in phpMyAdmin first.';
         } elseif (str_contains($msg, 'event_items') && (str_contains($msg, 'Unknown column') || str_contains($msg, '1054'))) {
             $msg = 'Database column events.event_items is missing. Please run migration_event_items.sql in phpMyAdmin first.';
         }
@@ -192,6 +202,8 @@ if ($q !== '') {
         str_contains(strtolower((string) ($r['event_name'] ?? '')), $q) ||
         str_contains(strtolower((string) ($r['_item_names_label'] ?? '')), $q) ||
         str_contains(strtolower((string) ($r['host_name'] ?? '')), $q) ||
+        str_contains(strtolower((string) ($r['coordinator_name'] ?? '')), $q) ||
+        str_contains(strtolower((string) ($r['coordinator_number'] ?? '')), $q) ||
         str_contains(strtolower((string) ($r['hall_ticket_date'] ?? '')), $q) ||
         str_contains(strtolower((string) ($r['_employee_label'] ?? '')), $q)
     ));
@@ -203,7 +215,8 @@ foreach ($allRows as $sr) {
     }
 }
 
-// Event host options come from visited schools.
+// Event host options come from visited schools; coordinator details come from each selected school.
+$coordinatorBySchool = school_coordinator_map();
 $visitedSchools = [];
 foreach (safe_list('visits') as $v) {
     $name = trim((string) ($v['school_name'] ?? ''));
@@ -214,7 +227,7 @@ sort($visitedSchools, SORT_NATURAL | SORT_FLAG_CASE);
 render_header('Events', 'events');
 ?>
 <div class="page-head">
-  <div><h1>Events</h1><div class="sub">Event schedule - Admin &amp; Super Admin</div></div>
+  <div><h1>Events</h1><div class="sub">Event schedule</div></div>
   <div class="actions">
     <button class="btn ghost" data-refresh>↻ Refresh</button>
     <button class="btn primary" <?= modal_open_attrs('event-modal', ['id' => '', '_selected_event_item_ids' => []], ['reset' => 1, 'title' => 'Schedule Event', 'submit-label' => 'Create Event']) ?>>+ Schedule Event</button>
@@ -232,7 +245,7 @@ render_header('Events', 'events');
 
 <form class="search-bar" method="get" action="<?= h(page_url('events')) ?>">
   <input type="search" name="q" list="events-suggestions" autocomplete="off" placeholder="Search event, event item, host, hall ticket date..." value="<?= h(get_param('q', '')) ?>">
-  <?php suggestions_datalist($suggestionRows, ['event_name', 'event_item', 'host_name', 'hall_ticket_date'], 'events-suggestions'); ?>
+  <?php suggestions_datalist($suggestionRows, ['event_name', 'event_item', 'host_name', 'coordinator_name', 'coordinator_number', 'hall_ticket_date'], 'events-suggestions'); ?>
   <button class="btn blue sm" type="submit">Search</button>
   <a class="btn ghost sm" href="<?= h(page_url('events')) ?>">Clear</a>
 </form>
@@ -274,6 +287,8 @@ render_header('Events', 'events');
               'hall_ticket_date' => substr((string) ($r['hall_ticket_date'] ?? ''), 0, 10),
               'host_name' => $r['host_name'] ?? '',
               'employee_id' => $r['employee_id'] ?? '',
+              'coordinator_name' => $r['coordinator_name'] ?? '',
+              'coordinator_number' => $r['coordinator_number'] ?? '',
               '_selected_event_item_ids' => $r['_item_ids'] ?? [],
           ], ['reset' => 1, 'mode' => 'edit', 'title' => 'Edit Event', 'submit-label' => 'Save Changes']) ?>>Edit</button>
           <?php if (is_super()): ?>
@@ -324,6 +339,12 @@ render_header('Events', 'events');
               <option value="<?= h($school) ?>"><?= h($school) ?></option>
             <?php endforeach; ?>
           </select>
+        </label>
+        <label class="field">Coordinator name <span style="font-weight:400;color:var(--text-muted)">(optional)</span>
+          <input name="coordinator_name" value="" placeholder="School coordinator name">
+        </label>
+        <label class="field">Coordinator number <span style="font-weight:400;color:var(--text-muted)">(optional)</span>
+          <input name="coordinator_number" value="" placeholder="School coordinator phone">
         </label>
         <label class="field full">Employee reference
           <select name="employee_id">
@@ -433,6 +454,29 @@ render_header('Events', 'events');
       }, 0);
     });
   });
+
+  var schoolCoords = <?= json_encode($coordinatorBySchool, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
+  var hostSelect = document.querySelector('#event-modal [name="host_name"]');
+  var coordNameInput = document.querySelector('#event-modal [name="coordinator_name"]');
+  var coordNumberInput = document.querySelector('#event-modal [name="coordinator_number"]');
+  var lastAutoName = '';
+  var lastAutoNumber = '';
+  if (hostSelect) {
+    hostSelect.addEventListener('change', function () {
+      var key = String(hostSelect.value || '').trim().toLowerCase();
+      var info = Object.prototype.hasOwnProperty.call(schoolCoords, key) ? schoolCoords[key] : null;
+      var newName = info ? String(info.name || '') : '';
+      var newNumber = info ? String(info.number || '') : '';
+      if (coordNameInput) {
+        var cur = coordNameInput.value.trim();
+        if (cur === '' || cur === lastAutoName) { coordNameInput.value = newName; lastAutoName = newName; }
+      }
+      if (coordNumberInput) {
+        var curNum = coordNumberInput.value.trim();
+        if (curNum === '' || curNum === lastAutoNumber) { coordNumberInput.value = newNumber; lastAutoNumber = newNumber; }
+      }
+    });
+  }
 
   render();
 })();

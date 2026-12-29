@@ -46,7 +46,7 @@ $unread = count(array_filter($rows, fn($n) => empty($n['is_read'])));
 render_header('Notifications', 'notifications.php');
 ?>
 <div class="page-head">
-  <div><h1>Notifications</h1><div class="sub"><?= $unread ?> unread · Shared with the UHSAF mobile app</div></div>
+  <div><h1>Notifications</h1><div class="sub"><?= $unread ?> unread </div></div>
   <div class="actions">
     <button class="btn ghost" data-refresh>↻ Refresh</button>
     <?php if (is_admin()): ?><button class="btn primary" <?= modal_open_attrs('notif-modal', [], ['reset' => 1, 'title' => 'Send Notification', 'submit-label' => 'Send']) ?>>+ Send Notification</button><?php endif; ?>

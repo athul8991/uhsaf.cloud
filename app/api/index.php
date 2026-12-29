@@ -48,9 +48,13 @@ function api_own_rows(string $resource, array $emp): array
     return array_values(array_filter($rows, fn($r) => api_matches_employee($r, $emp)));
 }
 
-function api_visit_payload(array $v, array $emp): array
+function api_visit_payload(array $v, array $emp, ?array $coordinatorBySchool = null): array
 {
     $photo = (string) ($v['photo_url'] ?? '');
+    $schoolKey = strtolower(trim((string) ($v['school_name'] ?? '')));
+    $schoolCoord = $coordinatorBySchool[$schoolKey] ?? ['name' => '', 'number' => ''];
+    $coordName = trim((string) ($v['coordinator_name'] ?? '')) ?: (string) ($schoolCoord['name'] ?? '');
+    $coordNumber = trim((string) ($v['coordinator_number'] ?? '')) ?: (string) ($schoolCoord['number'] ?? '');
     return [
         'id' => (string) ($v['id'] ?? ''),
         'visit_date' => (string) ($v['visit_date'] ?? ''),
@@ -64,8 +68,8 @@ function api_visit_payload(array $v, array $emp): array
         'remarks' => (string) ($v['remarks'] ?? ''),
         'applications_distributed' => $v['applications_distributed'] ?? null,
         'total_strength' => $v['total_strength'] ?? null,
-        'coordinator_name' => (string) ($v['coordinator_name'] ?? ''),
-        'coordinator_number' => (string) ($v['coordinator_number'] ?? ''),
+        'coordinator_name' => $coordName,
+        'coordinator_number' => $coordNumber,
         'coordinator_designation' => (string) ($v['coordinator_designation'] ?? ''),
         'conductor' => (string) ($v['conductor'] ?? ''),
         'favourite_date_1' => (string) ($v['favourite_date_1'] ?? ''),
@@ -224,7 +228,8 @@ try {
             (string) ($b['visit_date'] ?? '') . (string) ($b['id'] ?? ''),
             (string) ($a['visit_date'] ?? '') . (string) ($a['id'] ?? '')
         ));
-        $out = array_map(fn($v) => api_visit_payload($v, $emp), $rows);
+        $coordinatorBySchool = school_coordinator_map();
+        $out = array_map(fn($v) => api_visit_payload($v, $emp, $coordinatorBySchool), $rows);
         api_json(api_paginate($out, api_int(api_field('page', 1), 1), api_int(api_field('pageSize', 100), 100)));
     }
 
@@ -237,6 +242,10 @@ try {
 
         $lat = api_field('gps_lat');
         $lng = api_field('gps_lng');
+        $coordinatorBySchool = school_coordinator_map();
+        $schoolCoord = $coordinatorBySchool[strtolower($school)] ?? ['name' => '', 'number' => ''];
+        $coordName = api_str(api_field('coordinator_name')) ?: (string) ($schoolCoord['name'] ?? '');
+        $coordNumber = api_str(api_field('coordinator_number')) ?: (string) ($schoolCoord['number'] ?? '');
         $data = [
             'employee_record_id' => (string) ($emp['id'] ?? ''),
             'employee_id'        => (string) ($emp['employee_id'] ?? ''),
@@ -244,6 +253,8 @@ try {
             'visit_date'         => substr(api_str(api_field('visit_date')), 0, 10) ?: date('Y-m-d'),
             'school_name'        => $school,
             'school_phone'       => api_str(api_field('school_phone')),
+            'coordinator_name'   => $coordName !== '' ? $coordName : null,
+            'coordinator_number' => $coordNumber !== '' ? $coordNumber : null,
             'area'               => api_str(api_field('area')),
             'city'               => api_str(api_field('city')),
             'purpose'            => api_str(api_field('purpose')),
@@ -262,7 +273,7 @@ try {
             ($who !== '' ? $who : 'An employee') . ' submitted a school visit for ' . $school . '.',
             'visits'
         );
-        api_json(api_visit_payload($created, $emp), 201);
+        api_json(api_visit_payload($created, $emp, $coordinatorBySchool), 201);
     }
 
     if ($resource === 'visits' && ($method === 'DELETE' || $method === 'PATCH') && isset($parts[1])) {

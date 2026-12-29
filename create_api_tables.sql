@@ -55,6 +55,8 @@ CREATE TABLE IF NOT EXISTS events (
   employee_record_id INT DEFAULT NULL,
   employee_id VARCHAR(60) DEFAULT NULL,
   employee_name VARCHAR(160) DEFAULT NULL,
+  coordinator_name VARCHAR(160) DEFAULT NULL,
+  coordinator_number VARCHAR(60) DEFAULT NULL,
   feedback TEXT DEFAULT NULL,
   feedback_by VARCHAR(160) DEFAULT NULL,
   feedback_at DATETIME DEFAULT NULL,
@@ -117,3 +119,7 @@ ALTER TABLE events ADD COLUMN IF NOT EXISTS event_items JSON DEFAULT NULL;
 
 -- Hall ticket distribution date on Events (replaces location in the form; location column kept for existing data)
 ALTER TABLE events ADD COLUMN IF NOT EXISTS hall_ticket_date DATE DEFAULT NULL;
+
+-- Optional school coordinator details on Events (independent of employee reference)
+ALTER TABLE events ADD COLUMN IF NOT EXISTS coordinator_name VARCHAR(160) DEFAULT NULL;
+ALTER TABLE events ADD COLUMN IF NOT EXISTS coordinator_number VARCHAR(60) DEFAULT NULL;

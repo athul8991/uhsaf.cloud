@@ -36,7 +36,7 @@ render_header('Dashboard', 'dashboard.php');
 <div class="page-head">
   <div>
     <h1>Dashboard</h1>
-    <div class="sub">Welcome, <?= h(my_name()) ?> · <?= h(role_label(role())) ?> · Live data from your portal database</div>
+    <div class="sub">Welcome, <?= h(my_name()) ?> · <?= h(role_label(role())) ?></div>
   </div>
   <div class="actions">
     <button class="btn ghost" data-refresh>↻ Refresh</button>

@@ -6,6 +6,9 @@ require_login();
 
 $employees = is_admin() ? safe_list('employees') : [];
 $schools = safe_list('schools');
+$schoolCoordinators = school_coordinator_map();
+$schoolNameOptions = array_keys($schoolCoordinators);
+sort($schoolNameOptions, SORT_NATURAL | SORT_FLAG_CASE);
 $error = '';
 
 if (is_post()) {
@@ -34,10 +37,16 @@ if (is_post()) {
         }
 
         $schoolName = trim((string) post('school_name', ''));
+        // Coordinator details are optional; if left blank, take them from the selected school.
+        $schoolCoord = $schoolCoordinators[strtolower($schoolName)] ?? ['name' => '', 'number' => ''];
+        $coordName = trim((string) post('coordinator_name', '')) ?: (string) ($schoolCoord['name'] ?? '');
+        $coordNumber = trim((string) post('coordinator_number', '')) ?: (string) ($schoolCoord['number'] ?? '');
         noco()->create('visits', [
             'visit_date'          => post('visit_date', '') ?: date('Y-m-d'),
             'school_name'         => $schoolName,
             'school_code'         => trim((string) post('school_code', '')),
+            'coordinator_name'    => $coordName !== '' ? $coordName : null,
+            'coordinator_number'  => $coordNumber !== '' ? $coordNumber : null,
             'area'                => trim((string) post('area', '')),
             'city'                => trim((string) post('city', '')),
             'visit_status'        => trim((string) post('visit_status', 'Completed')) ?: 'Completed',
@@ -85,6 +94,8 @@ if ($q !== '') {
         || str_contains(strtolower((string) ($v['city'] ?? '')), $q)
         || str_contains(strtolower((string) ($v['area'] ?? '')), $q)
         || str_contains(strtolower((string) ($v['visit_status'] ?? '')), $q)
+        || str_contains(strtolower((string) ($v['coordinator_name'] ?? '')), $q)
+        || str_contains(strtolower((string) ($v['coordinator_number'] ?? '')), $q)
         || str_contains(strtolower((string) ($v['remarks'] ?? '')), $q)
     ));
 }
@@ -109,19 +120,16 @@ render_header('School Visits', 'visits');
 </div>
 
 <form class="search-bar" method="get" action="<?= h(page_url('visits')) ?>">
-  <input type="search" name="q" list="visits-suggestions" autocomplete="off" placeholder="Search school, code, employee, city/area, remarks..." value="<?= h(get_param('q', '')) ?>">
-  <?php suggestions_datalist($allRows, ['school_name', 'school_code', 'employee_name', 'city', 'area', 'visit_status', 'remarks'], 'visits-suggestions'); ?>
+  <input type="search" name="q" list="visits-suggestions" autocomplete="off" placeholder="Search school, code, employee, coordinator, city/area, remarks..." value="<?= h(get_param('q', '')) ?>">
+  <?php suggestions_datalist($allRows, ['school_name', 'school_code', 'employee_name', 'coordinator_name', 'coordinator_number', 'city', 'area', 'visit_status', 'remarks'], 'visits-suggestions'); ?>
   <button class="btn blue sm" type="submit">Search</button>
   <a class="btn ghost sm" href="<?= h(page_url('visits')) ?>">Clear</a>
 </form>
 
 <div class="table-wrap">
 <?php if (!$rows): ?><div class="empty"><span class="em-ico">*</span>No visits found.</div><?php else: ?>
-<script>
-  console.log(<?php  echo $rows ?>);
-</script>
   <table>
-    <thead><tr><th>Date</th><th>School</th><th>School Code</th><th>City / Area</th><th>Employee</th><th>Status</th><th>Remarks</th><th>Action</th></tr></thead>
+    <thead><tr><th>Date</th><th>School</th><th>School Code</th><th>City / Area</th><th>Employee</th><th>Coordinator</th><th>Status</th><th>Remarks</th><th>Action</th></tr></thead>
     <tbody>
     <?php foreach ($rows as $v): $photo = trim((string) ($v['photo_url'] ?? '')); ?>
       <tr>
@@ -130,6 +138,10 @@ render_header('School Visits', 'visits');
         <td><?= h($v['school_code'] ?: '-') ?></td>
         <td><?= h(trim((string) ($v['city'] ?? '') . (($v['city'] ?? '') && ($v['area'] ?? '') ? ' / ' : '') . (string) ($v['area'] ?? '')) ?: '-') ?></td>
         <td><?= h($v['employee_name'] ?: $v['employee_id'] ?: '-') ?></td>
+        <td>
+          <?php $cName = trim((string) ($v['coordinator_name'] ?? '')); $cNum = trim((string) ($v['coordinator_number'] ?? '')); ?>
+          <?= $cName !== '' || $cNum !== '' ? h(trim($cName . ($cName !== '' && $cNum !== '' ? ' · ' : '') . $cNum)) : '-' ?>
+        </td>
         <td><?= badge($v['visit_status'] ?? 'Completed') ?></td>
         <td style="max-width:260px"><?= h(trim((string) ($v['remarks'] ?? '')) ?: '-') ?></td>
         <td>
@@ -139,6 +151,8 @@ render_header('School Visits', 'visits');
               '_vv_code' => $v['school_code'] ?? '-',
               '_vv_city' => trim((string) ($v['city'] ?? '') . (($v['city'] ?? '') && ($v['area'] ?? '') ? ' / ' : '') . (string) ($v['area'] ?? '')) ?: '-',
               '_vv_employee' => $v['employee_name'] ?: ($v['employee_id'] ?? '-'),
+              '_vv_coordinator_name' => $v['coordinator_name'] ?? '',
+              '_vv_coordinator_number' => $v['coordinator_number'] ?? '',
               '_vv_status' => $v['visit_status'] ?? '-',
               '_vv_remarks' => $v['remarks'] ?? '-',
               '_vv_purpose' => $v['purpose'] ?? '-',
@@ -159,8 +173,17 @@ render_header('School Visits', 'visits');
       <?= csrf_field() ?>
       <div class="body"><div class="form-grid">
         <label class="field">Date <input name="visit_date" type="date" value="<?= h(date('Y-m-d')) ?>" required></label>
-        <label class="field">School name <input name="school_name" id="visit-school-name" placeholder="School name" required></label>
+        <label class="field">School name <input name="school_name" id="visit-school-name" list="visit-school-options" autocomplete="off" placeholder="School name" required></label>
+        <datalist id="visit-school-options">
+          <?php foreach ($schoolNameOptions as $sn): ?><option value="<?= h($sn) ?>"></option><?php endforeach; ?>
+        </datalist>
         <label class="field">School code <input name="school_code" id="visit-code" placeholder="SCH-001"></label>
+        <label class="field">Coordinator name <span style="font-weight:400;color:var(--text-muted)">(optional)</span>
+          <input name="coordinator_name" id="visit-coordinator-name" placeholder="From selected school">
+        </label>
+        <label class="field">Coordinator number <span style="font-weight:400;color:var(--text-muted)">(optional)</span>
+          <input name="coordinator_number" id="visit-coordinator-number" placeholder="From selected school">
+        </label>
         <label class="field">City <input name="city" id="visit-city"></label>
         <label class="field">Area <input name="area" id="visit-area"></label>
         <label class="field">Status
@@ -202,6 +225,8 @@ render_header('School Visits', 'visits');
         <div class="field"><div style="font-size:12px;color:var(--text-muted)">School Code</div><div id="_vv_code"></div></div>
         <div class="field"><div style="font-size:12px;color:var(--text-muted)">City / Area</div><div id="_vv_city"></div></div>
         <div class="field"><div style="font-size:12px;color:var(--text-muted)">Employee</div><div id="_vv_employee"></div></div>
+        <div class="field"><div style="font-size:12px;color:var(--text-muted)">Coordinator Name</div><div id="_vv_coordinator_name"></div></div>
+        <div class="field"><div style="font-size:12px;color:var(--text-muted)">Coordinator Number</div><div id="_vv_coordinator_number"></div></div>
         <div class="field full"><div style="font-size:12px;color:var(--text-muted)">Purpose</div><div id="_vv_purpose"></div></div>
         <div class="field full"><div style="font-size:12px;color:var(--text-muted)">Remarks</div><div id="_vv_remarks"></div></div>
         <div class="field full">
@@ -244,5 +269,32 @@ document.addEventListener('click', function (e) {
     if (empty) { empty.style.display = photoSrc ? 'none' : 'block'; empty.textContent = '-'; }
   }, 0);
 });
+</script>
+<script>
+(function () {
+  var schoolCoord = <?= json_encode($schoolCoordinators, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
+  var schoolInput = document.getElementById('visit-school-name');
+  var nameInput = document.getElementById('visit-coordinator-name');
+  var numInput = document.getElementById('visit-coordinator-number');
+  var lastAutoName = '';
+  var lastAutoNumber = '';
+  if (!schoolInput) return;
+  function syncCoord() {
+    var key = String(schoolInput.value || '').trim().toLowerCase();
+    var info = Object.prototype.hasOwnProperty.call(schoolCoord, key) ? schoolCoord[key] : null;
+    var newName = info ? String(info.name || '') : '';
+    var newNumber = info ? String(info.number || '') : '';
+    if (nameInput) {
+      var curName = nameInput.value.trim();
+      if (curName === '' || curName === lastAutoName) { nameInput.value = newName; lastAutoName = newName; }
+    }
+    if (numInput) {
+      var curNumber = numInput.value.trim();
+      if (curNumber === '' || curNumber === lastAutoNumber) { numInput.value = newNumber; lastAutoNumber = newNumber; }
+    }
+  }
+  schoolInput.addEventListener('change', syncCoord);
+  schoolInput.addEventListener('input', syncCoord);
+})();
 </script>
 <?php render_footer(); ?>

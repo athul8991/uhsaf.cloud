@@ -82,7 +82,7 @@ $ourEventStats = [
 render_header('Event - Items', 'our-events');
 ?>
 <div class="page-head">
-  <div><h1>Event Items</h1><div class="sub">Event item names used in Events and Student Registration</div></div>
+  <div><h1>Event Items</h1><div class="sub">Event items</div></div>
   <div class="actions">
     <button class="btn ghost" data-refresh>Refresh</button>
     <button class="btn primary" <?= modal_open_attrs('ourevent-modal', [], ['reset' => 1, 'title' => 'Add Event Item', 'submit-label' => 'Save']) ?>>+ Add Event Item</button>

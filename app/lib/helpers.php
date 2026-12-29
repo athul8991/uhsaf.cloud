@@ -605,3 +605,65 @@ function sync_event_items_json_for_events(array $eventIds, ?array $allItems = nu
         error_log('sync_event_items_json_for_events failed: ' . $e->getMessage());
     }
 }
+
+/**
+ * School coordinator lookup keyed by lowercase school name, built from schools master + visits.
+ * The master record takes precedence; visits supply a fallback for schools without a master row.
+ */
+function school_coordinator_map(): array
+{
+    $map = [];
+    try {
+        foreach (safe_list('visits') as $v) {
+            $key = strtolower(trim((string) ($v['school_name'] ?? '')));
+            if ($key === '') continue;
+            $map[$key] = [
+                'name' => trim((string) ($v['coordinator_name'] ?? '')),
+                'number' => trim((string) ($v['coordinator_number'] ?? '')),
+            ];
+        }
+        foreach (safe_list('schools') as $s) {
+            $key = strtolower(trim((string) ($s['school_name'] ?? '')));
+            if ($key === '') continue;
+            $prev = $map[$key] ?? ['name' => '', 'number' => ''];
+            $mName = trim((string) ($s['coordinator_name'] ?? ''));
+            $mNumber = trim((string) ($s['coordinator_number'] ?? ''));
+            $map[$key] = [
+                'name' => $mName !== '' ? $mName : $prev['name'],
+                'number' => $mNumber !== '' ? $mNumber : $prev['number'],
+            ];
+        }
+    } catch (Throwable $e) {
+        error_log('school_coordinator_map failed: ' . $e->getMessage());
+    }
+    return $map;
+}
+
+/**
+ * Propagate optional coordinator fields saved on an Event to the host school's
+ * master record and visit rows so field_app (/api/visits) shows the updated values.
+ * Blank fields are never propagated, so optional values do not erase existing data.
+ */
+function sync_event_coordinator_to_school_visits(string $schoolName, string $coordinatorName, string $coordinatorNumber): void
+{
+    $key = strtolower(trim($schoolName));
+    $patch = [];
+    if ($coordinatorName !== '') $patch['coordinator_name'] = $coordinatorName;
+    if ($coordinatorNumber !== '') $patch['coordinator_number'] = $coordinatorNumber;
+    if ($key === '' || !$patch) return;
+
+    try {
+        foreach (['schools', 'visits'] as $resource) {
+            foreach (safe_list($resource) as $row) {
+                if (strtolower(trim((string) ($row['school_name'] ?? ''))) !== $key) continue;
+                $update = [];
+                foreach ($patch as $col => $value) {
+                    if (trim((string) ($row[$col] ?? '')) !== $value) $update[$col] = $value;
+                }
+                if ($update) store()->update($resource, (string) $row['id'], $update);
+            }
+        }
+    } catch (Throwable $e) {
+        error_log('sync_event_coordinator_to_school_visits failed: ' . $e->getMessage());
+    }
+}

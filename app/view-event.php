@@ -13,38 +13,23 @@ if (!$event) {
 }
 
 // Preload once (no N+1 queries in loops).
-$employees = safe_list('employees');
 $allOurEvents = safe_list('our_events');
 $allRegistrations = safe_list('registrations');
+$coordinatorBySchool = school_coordinator_map();
 
 $itemsById = [];
 foreach ($allOurEvents as $oe) {
     $oid = (string) ($oe['id'] ?? '');
     if ($oid !== '') $itemsById[$oid] = $oe;
 }
-$empById = [];
-$empByCode = [];
-foreach ($employees as $e) {
-    $empById[(string) ($e['id'] ?? '')] = $e;
-    $code = strtolower(trim((string) ($e['employee_id'] ?? '')));
-    if ($code !== '') $empByCode[$code] = $e;
-}
-
-// Coordinator = employee referenced on the event.
-$coordRecordId = trim((string) ($event['employee_record_id'] ?? ''));
-$coordCode = trim((string) ($event['employee_id'] ?? ''));
-$coordinator = ($coordRecordId !== '' ? ($empById[$coordRecordId] ?? null) : null)
-    ?? ($coordCode !== '' ? ($empByCode[strtolower($coordCode)] ?? null) : null);
-
-$coordName = $coordinator
-    ? trim((string) ($coordinator['full_name'] ?? ''))
-    : trim((string) ($event['employee_name'] ?? ''));
-$coordNumber = $coordinator ? trim((string) ($coordinator['phone'] ?? '')) : '';
-$coordEmpCode = $coordinator
-    ? trim((string) ($coordinator['employee_id'] ?? '')) ?: (string) ($coordinator['id'] ?? '')
-    : $coordCode;
 
 $schoolName = trim((string) ($event['host_name'] ?? ''));
+// Coordinator details are optional fields on the Event; when blank, fall back to
+// the selected school's saved coordinator (schools master / school visits).
+$schoolCoord = $coordinatorBySchool[strtolower($schoolName)] ?? ['name' => '', 'number' => ''];
+$coordName = trim((string) ($event['coordinator_name'] ?? '')) ?: (string) ($schoolCoord['name'] ?? '');
+$coordNumber = trim((string) ($event['coordinator_number'] ?? '')) ?: (string) ($schoolCoord['number'] ?? '');
+
 $eventName = trim((string) ($event['event_name'] ?? ''));
 $eventNameKey = strtolower($eventName);
 
@@ -97,7 +82,7 @@ render_header($eventName !== '' ? $eventName : 'View Event', 'events');
 <div class="page-head">
   <div>
     <h1><?= h($eventName !== '' ? $eventName : 'Event') ?></h1>
-    <div class="sub">Event details, item-wise student counts and registered students</div>
+    <div class="sub">.</div>
   </div>
   <div class="actions">
     <a class="btn ghost" href="<?= h(page_url('events')) ?>">&larr; Back to Events</a>
@@ -116,7 +101,7 @@ render_header($eventName !== '' ? $eventName : 'View Event', 'events');
       <div>
         <div class="num"><?= (int) ($itemCounts[$iid] ?? 0) ?></div>
         <div class="lbl"><?= h((string) ($it['event_name'] ?? '')) ?></div>
-        <div style="font-size:11px;color:var(--text-muted)">students in this item</div>
+        <!-- <div style="font-size:11px;color:var(--text-muted)">students in this item</div> -->
       </div>
     </div>
   <?php endforeach; ?>
@@ -140,7 +125,7 @@ render_header($eventName !== '' ? $eventName : 'View Event', 'events');
     <div class="icon">&#9823;</div>
     <div style="min-width:0">
       <div class="num" style="font-size:18px;line-height:1.3;overflow-wrap:anywhere"><?= h($coordName !== '' ? $coordName : '-') ?></div>
-      <div class="lbl">Coordinator Name<?= $coordEmpCode !== '' ? ' (' . h($coordEmpCode) . ')' : '' ?></div>
+      <div class="lbl">Coordinator Name</div>
     </div>
   </div>
   <div class="card tilt stat">
@@ -161,7 +146,7 @@ render_header($eventName !== '' ? $eventName : 'View Event', 'events');
 
 <h2 style="font-size:16px;font-weight:800;color:var(--strong);margin:4px 0 12px;display:flex;align-items:center;gap:8px">
   <span style="width:4px;height:18px;border-radius:3px;background:var(--saffron);display:inline-block"></span>
-  Students related to this event (<?= $totalStudents ?>)
+  Registered Students  (<?= $totalStudents ?>)
 </h2>
 
 <div class="table-wrap">
