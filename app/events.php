@@ -97,13 +97,15 @@ foreach ($registrations as $r) {
         else $regByEvent[$key]['waiting']++;
     }
 }
+$pendingRegStudents = count(array_filter($registrations, fn($r) => ((float) ($r['amount'] ?? 0) > 0) || strtolower((string) ($r['status'] ?? '')) === 'pending'));
+$registeredRegStudents = $totalStudents - $pendingRegStudents;
 $eventStats = [
     ['label' => 'Total Events', 'num' => $totalEvents, 'ico' => '&#9673;', 'cls' => 'saffron'],
     ['label' => 'Completed', 'num' => $completedEvents, 'ico' => '&#10003;', 'cls' => 'green'],
     ['label' => 'Pending', 'num' => $pendingEvents, 'ico' => '&#9788;', 'cls' => ''],
     ['label' => 'Total Students', 'num' => $totalStudents, 'ico' => '&#9786;', 'cls' => 'saffron'],
-    ['label' => 'Participated Students', 'num' => $participatedStudents, 'ico' => '&#10003;', 'cls' => 'green'],
-    ['label' => 'Waiting Students', 'num' => $waitingStudents, 'ico' => '&#8986;', 'cls' => 'blue'],
+    ['label' => 'Pending Students', 'num' => $pendingRegStudents, 'ico' => '&#9788;', 'cls' => 'blue'],
+    ['label' => 'Registered Students', 'num' => $registeredRegStudents, 'ico' => '&#10003;', 'cls' => 'green'],
 ];
 $empById = [];
 $empByCode = [];

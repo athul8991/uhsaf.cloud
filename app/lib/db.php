@@ -309,9 +309,9 @@ final class Store
             'visits' => ['employee_record_id','employee_id','employee_name','visit_date','school_name','school_code','school_phone','area','city','purpose','outcome','visit_status','applications_distributed','total_strength','coordinator_name','coordinator_number','photo_url','gps_lat','gps_lng','gps_accuracy','distance_from_previous_km','minutes_since_previous_visit','conductor','coordinator_designation','favourite_date_1','favourite_date_2','favourite_date_3','remarks'],
             'schools' => ['school_code','school_name','city','area','total_strength','coordinator_name','coordinator_number','coordinator_designation','favourite_date_1','favourite_date_2','favourite_date_3','status','employee_record_id','employee_id','employee_name'],
             'notifications' => ['employee_record_id','title','body','link','is_read','created_at'],
-            'registrations' => ['school_id','school_name','student_name','class','district','area','event_name','event_item','phone_number','amount','status'],
+            'registrations' => ['school_id','school_name','student_name','class','district','area','event_name','event_item','event_items','phone_number','amount','status'],
             'events' => ['event_name','event_date','event_time','location','host_name','employee_record_id','employee_id','employee_name','feedback','feedback_by','feedback_at'],
-            'our_events' => ['event_name','event_time','who','status','created_by'],
+            'our_events' => ['event_name','event_id','event_time','who','status','created_by'],
             'departments' => ['name','created_by'],
             'designations' => ['department_id','name'],
             'super_admins' => ['name','email','username','password_hash','status'],
@@ -331,6 +331,7 @@ final class Store
         $out = [];
         foreach ($data as $k => $v) {
             if (!isset($allowed[$k])) continue;
+            if ($k === 'event_items' && is_array($v)) $v = json_encode(array_values($v));
             if ($v === '') $v = null;
             // normalize booleans for tinyint
             if ($k === 'is_read') $v = ($v === true || $v === 1 || $v === '1' || $v === 'true') ? 1 : 0;
@@ -352,6 +353,7 @@ final class Store
         }
         if (isset($row['employee_record_id']) && $row['employee_record_id'] !== null) $row['employee_record_id'] = (string) $row['employee_record_id'];
         if (isset($row['school_id']) && $row['school_id'] !== null) $row['school_id'] = (string) $row['school_id'];
+        if (isset($row['event_id']) && $row['event_id'] !== null) $row['event_id'] = (string) $row['event_id'];
         if ($resource === 'notifications') $row['is_read'] = !empty($row['is_read']);
         if ($resource === 'leaves') {
             $row['employee'] = $row['employee_name'] ?? '';

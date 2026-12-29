@@ -5,6 +5,13 @@ require_once __DIR__ . '/partials/layout.php';
 require_admin();
 
 $error = '';
+$parentEvents = safe_list('events');
+$parentEventById = [];
+foreach ($parentEvents as $pe) {
+    $pid = (string) ($pe['id'] ?? '');
+    if ($pid !== '') $parentEventById[$pid] = $pe;
+}
+
 if (is_post()) {
     verify_csrf();
     try {
@@ -22,9 +29,12 @@ if (is_post()) {
             redirect('our-events');
         }
         $name = trim((string) post('event_name', ''));
-        if ($name === '') throw new RuntimeException('Event name is required.');
+        if ($name === '') throw new RuntimeException('Event item name is required.');
+        $eventId = trim((string) post('event_id', ''));
+        if ($eventId === '' || !isset($parentEventById[$eventId])) throw new RuntimeException('Select the parent event for this event item.');
         $data = [
             'event_name' => $name,
+            'event_id'   => (int) $eventId,
             'status'     => in_array((string) post('status', 'Active'), ['Active','Inactive'], true) ? post('status', 'Active') : 'Active',
         ];
         $id = (string) post('id', '');
@@ -45,34 +55,36 @@ if (is_post()) {
 
 $rows = safe_list('our_events');
 $allRegistrations = safe_list('registrations');
-$regByItem = [];
-$participatedTotal = 0;
-$waitingTotal = 0;
+$regByItemId = [];
+$legacyRegByItemName = [];
 foreach ($allRegistrations as $r) {
-    $item = trim((string) ($r['event_item'] ?? ($r['event_name'] ?? '')));
-    $st = strtolower(trim((string) ($r['status'] ?? ($r['participation_status'] ?? ($r['participated'] ?? '')))));
-    $isP = in_array($st, ['participated', 'present', 'attended', 'yes', '1', 'true'], true);
-    if ($isP) $participatedTotal++; else $waitingTotal++;
-    if ($item !== '') {
-        $key = strtolower($item);
-        if (!isset($regByItem[$key])) $regByItem[$key] = ['total' => 0, 'participated' => 0, 'waiting' => 0];
-        $regByItem[$key]['total']++;
-        if ($isP) $regByItem[$key]['participated']++;
-        else $regByItem[$key]['waiting']++;
+    $ids = registration_event_item_ids($r);
+    if ($ids !== null) {
+        foreach ($ids as $iid) {
+            $k = (string) $iid;
+            $regByItemId[$k] = ($regByItemId[$k] ?? 0) + 1;
+        }
+        continue;
     }
+    $item = trim((string) ($r['event_item'] ?? ($r['event_name'] ?? '')));
+    if ($item === '') continue;
+    $key = strtolower($item);
+    $legacyRegByItemName[$key] = ($legacyRegByItemName[$key] ?? 0) + 1;
 }
 $totalStudents = count($allRegistrations);
+$activeItems = count(array_filter($rows, fn($r) => strtolower((string) ($r['status'] ?? 'Active')) === 'active'));
+$inactiveItems = count($rows) - $activeItems;
 $ourEventStats = [
     ['label' => 'Total Event Items', 'num' => count($rows), 'ico' => '&#9673;', 'cls' => 'saffron'],
+    ['label' => 'Active Items', 'num' => $activeItems, 'ico' => '&#10003;', 'cls' => 'green'],
+    ['label' => 'Inactive Items', 'num' => $inactiveItems, 'ico' => '&#9788;', 'cls' => 'blue'],
     ['label' => 'Total Students', 'num' => $totalStudents, 'ico' => '&#9786;', 'cls' => 'saffron'],
-    ['label' => 'Participated Students', 'num' => $participatedTotal, 'ico' => '&#10003;', 'cls' => 'green'],
-    ['label' => 'Waiting Students', 'num' => $waitingTotal, 'ico' => '&#8986;', 'cls' => 'blue'],
 ];
 
 render_header('Event - Items', 'our-events');
 ?>
 <div class="page-head">
-  <div><h1>Our Events</h1><div class="sub">Event master list (used in Student Registration)</div></div>
+  <div><h1>Our Events</h1><div class="sub">Event items linked to parent Events (used in Student Registration)</div></div>
   <div class="actions">
     <button class="btn ghost" data-refresh>Refresh</button>
     <button class="btn primary" <?= modal_open_attrs('ourevent-modal', [], ['reset' => 1, 'title' => 'Add Event Item', 'submit-label' => 'Save']) ?>>+ Add Event Item</button>
@@ -91,15 +103,14 @@ render_header('Event - Items', 'our-events');
 <div class="table-wrap">
 <?php if (!$rows): ?><div class="empty"><span class="em-ico">*</span>No event items saved yet.</div><?php else: ?>
   <table>
-    <thead><tr><th>Event Item</th><th>Total Students</th><th>Participated</th><th>Waiting</th><th>Created Date</th><th>Created By</th><th>Status</th><th>Actions</th></tr></thead>
+    <thead><tr><th>Event</th><th>Event Item</th><th>Total Students</th><th>Created Date</th><th>Created By</th><th>Status</th><th>Actions</th></tr></thead>
     <tbody>
     <?php foreach ($rows as $r): ?>
+      <?php $parentEvent = $parentEventById[(string) ($r['event_id'] ?? '')] ?? null; ?>
       <tr>
+        <td><?= h($parentEvent ? ($parentEvent['event_name'] ?? '-') : '-') ?></td>
         <td><strong><?= h($r['event_name'] ?: '-') ?></strong></td>
-        <?php $ic = $regByItem[strtolower(trim((string) ($r['event_name'] ?? '')))] ?? ['total' => 0, 'participated' => 0, 'waiting' => 0]; ?>
-        <td><strong><?= (int) $ic['total'] ?></strong></td>
-        <td><?= (int) $ic['participated'] ?></td>
-        <td><?= (int) $ic['waiting'] ?></td>
+        <td><strong><?= (int) (($regByItemId[(string) ($r['id'] ?? '')] ?? 0) + ($legacyRegByItemName[strtolower(trim((string) ($r['event_name'] ?? '')))] ?? 0)) ?></strong></td>
         <td><?= h(fmt_date($r['created_at'] ?? null)) ?></td>
         <td><?= h($r['created_by'] ?? $r['who'] ?? '-') ?></td>
         <td><?= badge($r['status'] ?? 'Active') ?></td>
@@ -112,7 +123,7 @@ render_header('Event - Items', 'our-events');
             <button class="btn sm ghost" type="submit"><?= (($r['status'] ?? 'Active') === 'Active') ? 'Set Inactive' : 'Set Active' ?></button>
           </form>
           <button class="btn sm ghost" <?= modal_open_attrs('ourevent-modal', [
-              'id' => $r['id'], 'event_name' => $r['event_name'] ?? '', 'status' => $r['status'] ?? 'Active',
+              'id' => $r['id'], 'event_name' => $r['event_name'] ?? '', 'event_id' => (string) ($r['event_id'] ?? ''), 'status' => $r['status'] ?? 'Active',
           ], ['reset' => 1, 'mode' => 'edit', 'title' => 'Edit Event Item', 'submit-label' => 'Save']) ?>>Edit</button>
           <?php if (is_super()): ?>
             <form method="post" action="<?= h(page_url('our-events')) ?>" onsubmit="return confirm('Delete this event item?')">
@@ -135,6 +146,14 @@ render_header('Event - Items', 'our-events');
       <?= csrf_field() ?><input type="hidden" name="action" value="save">
       <input type="hidden" name="id" value="">
       <div class="body"><div class="form-grid">
+        <label class="field full">Event
+          <select name="event_id" required>
+            <option value="">- Select event -</option>
+            <?php foreach ($parentEvents as $pe): $pid = (string) ($pe['id'] ?? ''); if ($pid === '') continue; ?>
+              <option value="<?= h($pid) ?>"><?= h($pe['event_name'] ?? '') ?><?= !empty($pe['event_date']) ? ' (' . h(fmt_date($pe['event_date'])) . ')' : '' ?></option>
+            <?php endforeach; ?>
+          </select>
+        </label>
         <label class="field full">Event item <input name="event_name" required value="" placeholder="e.g. Drawing"></label>
         <label class="field">Status
           <select name="status">

@@ -341,3 +341,113 @@ function save_uploaded_document(string $field, array $allowedMimes = ['applicati
     if (!move_uploaded_file($tmp, $dir . '/' . $name)) throw new RuntimeException('Failed to save ' . $field . '.');
     return '/uploads/documents/' . $name;
 }
+
+/** Normalize a browser/JSON event item selection into unique positive integer IDs. */
+function parse_registration_item_selection($raw): array
+{
+    if ($raw === null || $raw === '') return [];
+    if (!is_array($raw)) $raw = [$raw];
+    $ids = [];
+    foreach ($raw as $v) {
+        if (is_int($v)) {
+            $iv = $v;
+        } elseif (is_string($v) && preg_match('/^\d+$/', trim($v))) {
+            $iv = (int) trim($v);
+        } else {
+            continue;
+        }
+        if ($iv > 0 && !in_array($iv, $ids, true)) $ids[] = $iv;
+    }
+    return array_values($ids);
+}
+
+/**
+ * Decode registrations.event_items JSON to int IDs.
+ * Returns null when the column is NULL/empty (legacy row: fall back to event_item text);
+ * returns [] when explicitly saved as an empty selection.
+ */
+function registration_event_item_ids(array $row): ?array
+{
+    $raw = $row['event_items'] ?? null;
+    if ($raw === null) return null;
+    if (is_string($raw)) {
+        $raw = trim($raw);
+        if ($raw === '') return null;
+        $decoded = json_decode($raw, true);
+        if (!is_array($decoded)) return null;
+        return parse_registration_item_selection($decoded);
+    }
+    if (is_array($raw)) return parse_registration_item_selection($raw);
+    return null;
+}
+
+/**
+ * Resolve selected event item names for display using a preloaded id => item map (no queries in loops).
+ * Skips deleted item IDs safely and falls back to legacy event_item text when event_items is NULL.
+ */
+function registration_item_names(array $row, array $itemsById): array
+{
+    $ids = registration_event_item_ids($row);
+    if ($ids !== null) {
+        $names = [];
+        foreach ($ids as $id) {
+            $item = $itemsById[(string) $id] ?? null;
+            if (!$item) continue; // item deleted from our_events
+            $name = trim((string) ($item['event_name'] ?? ''));
+            if ($name !== '' && !in_array($name, $names, true)) $names[] = $name;
+        }
+        return $names;
+    }
+    $legacy = trim((string) ($row['event_item'] ?? ''));
+    return $legacy !== '' ? [$legacy] : [];
+}
+
+/** Item IDs that should be pre-checked in the Edit form (supports legacy single event_item rows). */
+function registration_checked_item_ids(array $row, array $allItems): array
+{
+    $ids = registration_event_item_ids($row);
+    if ($ids !== null) return $ids;
+    $legacy = strtolower(trim((string) ($row['event_item'] ?? '')));
+    if ($legacy === '') return [];
+    $matched = [];
+    foreach ($allItems as $item) {
+        if (strtolower(trim((string) ($item['event_name'] ?? ''))) === $legacy) {
+            $iid = (int) ($item['id'] ?? 0);
+            if ($iid > 0 && !in_array($iid, $matched, true)) $matched[] = $iid;
+        }
+    }
+    return $matched;
+}
+
+/**
+ * Validate submitted event item IDs server-side: each must exist in our_events, belong to
+ * the selected main event (our_events.event_id = events.id), and be Active.
+ * Returns [int[] $validIds, string[] $itemNames] preserving submitted order.
+ */
+function validate_registration_event_items(array $ids, string $eventId, array $activeItems): array
+{
+    $ids = parse_registration_item_selection($ids);
+    if (!$ids) return [[], []];
+    $byId = [];
+    foreach ($activeItems as $item) {
+        $key = (string) ($item['id'] ?? '');
+        if ($key !== '') $byId[$key] = $item;
+    }
+    $validIds = [];
+    $names = [];
+    foreach ($ids as $id) {
+        $item = $byId[(string) $id] ?? null;
+        if (!$item) {
+            throw new RuntimeException('One or more selected event items are invalid or no longer available.');
+        }
+        if ((int) ($item['event_id'] ?? 0) !== (int) $eventId) {
+            throw new RuntimeException('Selected event items must belong to the selected event.');
+        }
+        if (strtolower(trim((string) ($item['status'] ?? 'Active'))) !== 'active') {
+            throw new RuntimeException('Only active event items can be selected.');
+        }
+        $validIds[] = $id;
+        $names[] = trim((string) ($item['event_name'] ?? ''));
+    }
+    return [$validIds, $names];
+}
