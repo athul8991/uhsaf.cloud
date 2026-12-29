@@ -175,7 +175,7 @@ render_header('Grievances', 'grievances');
           <?php endif; ?>
         </td>
         <td><strong><?= h($g['subject'] ?? '') ?></strong></td>
-        <td style="max-width:260px;white-space:normal"><?= h(u_substr((string) ($g['message'] ?? ''), 0, 10)) ?><?= mb_strlen((string) ($g['message'] ?? '')) > 80 ? '...' : '' ?></td>
+        <td style="max-width:260px;white-space:normal"><?= h(u_substr((string) ($g['message'] ?? ''), 0, 10)) ?><?= mb_strlen((string) ($g['message'] ?? '')) > 10 ? '...' : '' ?></td>
         <td><?= badge($g['status'] ?? 'Pending') ?></td>
         <td style="max-width:260px;white-space:normal"><?= h(($g['admin_remarks'] ?? '') ?: '-') ?></td>
         <td><?= h(($g['remarked_by'] ?? '') ?: '-') ?><div class="muted" style="font-size:11px"><?= h(fmt_date($g['remarked_at'] ?? null, 'd M Y H:i')) ?></div></td>
