@@ -5,28 +5,47 @@ function render_header(string $title, string $active = '', array $extra = []): v
 {
     $u = current_user();
     $cfg = cfg();
-        $nav = [
-        ['dashboard', '&#9632;', 'Dashboard', 'all'],
-        ['departments', '&#9638;', 'Departments', 'admin'],
-        ['tasks', '&#10003;', 'Tasks', 'all'],
-        ['leaves', '&#9788;', 'Leaves', 'all'],
-        ['attendance', '&#9673;', 'Attendance', 'all'],
-        ['visits', '&#9672;', 'School Visits', 'all'],
-        ['events', '&#9733;', 'Events', 'admin'],
-        ['our-events', '&#10022;','Event items', 'admin'],
-        ['grievances', '&#9878;', 'Grievances', 'all'],
-        ['notifications', '&#9993;', 'Notifications', 'all'],
-        ['employees', '&#9823;', 'Employees', 'admin'],
-        ['schools', '&#8962;', 'Schools', 'admin'],
-        ['registrations', '&#9998;', 'Registrations', 'admin'],
-        ['reports', '&#9636;', 'Reports', 'admin'],
-        ['users', '&#9881;', 'Admins', 'super'],
-        ['settings', '&#9881;', 'Settings', 'super'],
-        ['profile', '&#9679;', 'Profile', 'all'],
+
+    // Each menu entry: route, icon, label, minimum role.
+    $nav = [
+        'Overview' => [
+            ['dashboard', '&#9632;', 'Dashboard', 'all'],
+            ['notifications', '&#9993;', 'Notifications', 'all'],
+        ],
+        'Employee Management' => [
+            ['departments', '&#9638;', 'Departments', 'admin'],
+            ['employees', '&#9823;', 'Employees', 'admin'],
+            ['attendance', '&#9673;', 'Attendance', 'all'],
+            ['leaves', '&#9788;', 'Leaves', 'all'],
+            ['tasks', '&#10003;', 'Tasks', 'all'],
+            ['grievances', '&#9878;', 'Grievances', 'all'],
+        ],
+        'School Management' => [
+            ['schools', '&#8962;', 'Schools', 'admin'],
+            ['registrations', '&#9998;', 'Registrations', 'admin'],
+            ['visits', '&#9672;', 'School Visits', 'all'],
+        ],
+        'Event Management' => [
+            ['events', '&#9733;', 'Events', 'admin'],
+            ['our-events', '&#10022;', 'Event Items', 'admin'],
+        ],
+        'Administration' => [
+            ['reports', '&#9636;', 'Reports', 'admin'],
+            ['users', '&#9881;', 'Admins', 'super'],
+            ['settings', '&#9881;', 'Settings', 'super'],
+        ],
+        'Account' => [
+            ['profile', '&#9679;', 'Profile', 'all'],
+        ],
     ];
+
+    // Preserve the existing role checks and omit empty sections.
+    $canAdmin = is_admin();
+    $canSuper = is_super();
+
     $unread = 0;
     try {
-        $ns = is_admin() ? safe_list('notifications') : employee_owned_rows('notifications');
+        $ns = $canAdmin ? safe_list('notifications') : employee_owned_rows('notifications');
         foreach ($ns as $n) if (empty($n['is_read'])) $unread++;
     } catch (Throwable) {}
 ?>
@@ -67,14 +86,20 @@ function render_header(string $title, string $active = '', array $extra = []): v
 
 <div class="shell">
   <aside class="sidebar" id="sidebar">
-    <div class="section-label">Workspace</div>
-<?php foreach ($nav as [$file, $ico, $label, $minRole]):
-    if ($minRole === 'admin' && !is_admin()) continue;
-    if ($minRole === 'super' && !is_super()) continue;
+<?php foreach ($nav as $section => $items):
+    $visibleItems = array_filter($items, static function (array $item) use ($canAdmin, $canSuper): bool {
+        if ($item[3] === 'admin') return $canAdmin;
+        if ($item[3] === 'super') return $canSuper;
+        return $item[3] === 'all';
+    });
+    if (!$visibleItems) continue;
 ?>
-    <a class="<?= $active === $file ? 'active' : '' ?>" href="<?= h(page_url($file)) ?>">
-      <span class="ico"><?= $ico ?></span><span><?= h($label) ?></span>
+    <div class="section-label"><?= h($section) ?></div>
+<?php foreach ($visibleItems as [$file, $ico, $label, $minRole]): ?>
+    <a class="<?= $active === $file ? 'active' : '' ?>" href="<?= h(page_url($file)) ?>"<?= $active === $file ? ' aria-current="page"' : '' ?>>
+      <span class="ico" aria-hidden="true"><?= $ico ?></span><span><?= h($label) ?></span>
     </a>
+<?php endforeach; ?>
 <?php endforeach; ?>
     <div class="role-tag">
       Signed in as
