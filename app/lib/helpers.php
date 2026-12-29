@@ -451,3 +451,157 @@ function validate_registration_event_items(array $ids, string $eventId, array $a
     }
     return [$validIds, $names];
 }
+
+/** Decode events.event_items JSON (array of our_events.id values) into positive unique ints. */
+function decode_event_item_ids($raw): array
+{
+    if ($raw === null || $raw === '') return [];
+    if (is_string($raw)) {
+        $decoded = json_decode($raw, true);
+        if (!is_array($decoded)) return [];
+        return parse_registration_item_selection($decoded);
+    }
+    return parse_registration_item_selection($raw);
+}
+
+/**
+ * Validate event item IDs chosen in the Add/Edit Event dropdown.
+ * IDs must exist in our_events and either be Active or already linked to / saved on the event being edited.
+ */
+function validate_event_dropdown_item_ids(array $ids, array $allItems, string $currentEventId = '', array $alreadySelectedIds = []): array
+{
+    $ids = parse_registration_item_selection($ids);
+    if (!$ids) return [[], []];
+    $byId = [];
+    foreach ($allItems as $item) {
+        $key = (string) ($item['id'] ?? '');
+        if ($key !== '') $byId[$key] = $item;
+    }
+    $alreadyMap = array_fill_keys(array_map('intval', $alreadySelectedIds), true);
+    $validIds = [];
+    $names = [];
+    foreach ($ids as $id) {
+        $item = $byId[(string) $id] ?? null;
+        if (!$item) {
+            throw new RuntimeException('One or more selected event items are invalid or no longer available.');
+        }
+        $isActive = strtolower(trim((string) ($item['status'] ?? 'Active'))) === 'active';
+        $alreadyLinked = $currentEventId !== '' && (string) ($item['event_id'] ?? '') === $currentEventId;
+        $wasSelected = isset($alreadyMap[(int) $id]);
+        if (!$isActive && !$alreadyLinked && !$wasSelected) {
+            throw new RuntimeException('Only active event items can be selected.');
+        }
+        $validIds[] = $id;
+        $names[] = trim((string) ($item['event_name'] ?? ''));
+    }
+    return [$validIds, $names];
+}
+
+/** Item IDs selected in an event row (explicit JSON if set, otherwise items linked via our_events.event_id). */
+function event_row_selected_item_ids(array $eventRow, array $allItems): array
+{
+    $raw = $eventRow['event_items'] ?? null;
+    if ($raw !== null && trim((string) $raw) !== '') {
+        $decoded = is_string($raw) ? json_decode($raw, true) : (is_array($raw) ? $raw : null);
+        if (is_array($decoded)) return decode_event_item_ids($raw);
+    }
+    $eventId = (string) ($eventRow['id'] ?? '');
+    if ($eventId === '') return [];
+    $ids = [];
+    foreach ($allItems as $item) {
+        if ((string) ($item['event_id'] ?? '') === $eventId) {
+            $iid = (int) ($item['id'] ?? 0);
+            if ($iid > 0 && !in_array($iid, $ids, true)) $ids[] = $iid;
+        }
+    }
+    sort($ids, SORT_NUMERIC);
+    return $ids;
+}
+
+/** Resolve display names for an event's items without running queries per row. */
+function event_row_item_names(array $eventRow, array $itemsById, array $allItems): array
+{
+    $ids = event_row_selected_item_ids($eventRow, $allItems);
+    $names = [];
+    foreach ($ids as $id) {
+        $item = $itemsById[(string) $id] ?? null;
+        if (!$item) continue;
+        $name = trim((string) ($item['event_name'] ?? ''));
+        if ($name !== '' && !in_array($name, $names, true)) $names[] = $name;
+    }
+    return $names;
+}
+
+/**
+ * Sync our_events.event_id after an event is saved with a set of selected item IDs.
+ * Selected items are linked to $eventId; items previously linked to $eventId that are
+ * no longer selected are unlinked (NULL). Items belonging to other events are only
+ * touched if explicitly selected here. Returns other event IDs affected by moved items.
+ */
+function sync_our_events_for_event(int $eventId, array $itemIds, ?array $allItems = null): array
+{
+    if ($eventId <= 0) return [];
+    $allItems = $allItems ?? store()->list('our_events');
+    $wanted = array_fill_keys(array_map('intval', $itemIds), true);
+    $otherAffected = [];
+    foreach ($allItems as $item) {
+        $iid = (int) ($item['id'] ?? 0);
+        if ($iid <= 0) continue;
+        $cur = ($item['event_id'] === null || $item['event_id'] === '') ? null : (int) $item['event_id'];
+        if (isset($wanted[$iid]) && $cur !== $eventId) {
+            store()->update('our_events', (string) $iid, ['event_id' => $eventId]);
+            if ($cur !== null && $cur !== $eventId) $otherAffected[$cur] = $cur;
+        } elseif (!isset($wanted[$iid]) && $cur === $eventId) {
+            store()->update('our_events', (string) $iid, ['event_id' => null]);
+        }
+    }
+    return array_values($otherAffected);
+}
+
+/**
+ * Rebuild events.event_items JSON from current our_events.event_id links
+ * (used when items are added/edited/deleted directly on Our Events page).
+ * Non-fatal if the events.event_items column has not been migrated yet.
+ */
+function sync_event_items_json_for_events(array $eventIds, ?array $allItems = null): void
+{
+    $unique = [];
+    foreach ($eventIds as $eid) {
+        $eid = (int) $eid;
+        if ($eid > 0 && !isset($unique[$eid])) $unique[$eid] = true;
+    }
+    if (!$unique) return;
+    try {
+        $allItems = $allItems ?? store()->list('our_events');
+        foreach (array_keys($unique) as $eid) {
+            $event = store()->get('events', (string) $eid);
+            if (!$event) continue;
+            $existingRaw = $event['event_items'] ?? null;
+            $existingIds = ($existingRaw !== null && trim((string) $existingRaw) !== '')
+                ? decode_event_item_ids($existingRaw)
+                : [];
+            $linkedItems = [];
+            foreach ($allItems as $item) {
+                if ($item['event_id'] !== null && $item['event_id'] !== '' && (int) $item['event_id'] === $eid) {
+                    $iid = (int) ($item['id'] ?? 0);
+                    if ($iid > 0) $linkedItems[$iid] = $item;
+                }
+            }
+            $ids = [];
+            // Keep explicit selections that are still linked, then append newly linked Active items.
+            foreach ($existingIds as $iid) {
+                if (isset($linkedItems[$iid]) && !in_array($iid, $ids, true)) $ids[] = $iid;
+            }
+            foreach ($linkedItems as $iid => $item) {
+                $isActive = strtolower(trim((string) ($item['status'] ?? 'Active'))) === 'active';
+                if ($isActive && !in_array($iid, $ids, true)) $ids[] = $iid;
+            }
+            $json = json_encode(array_values($ids));
+            if ((string) ($event['event_items'] ?? '') !== $json) {
+                store()->update('events', (string) $eid, ['event_items' => $json]);
+            }
+        }
+    } catch (Throwable $e) {
+        error_log('sync_event_items_json_for_events failed: ' . $e->getMessage());
+    }
+}

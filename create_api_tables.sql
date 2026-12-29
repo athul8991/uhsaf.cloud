@@ -57,6 +57,7 @@ CREATE TABLE IF NOT EXISTS events (
   feedback TEXT DEFAULT NULL,
   feedback_by VARCHAR(160) DEFAULT NULL,
   feedback_at DATETIME DEFAULT NULL,
+  event_items JSON DEFAULT NULL,
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB;
 
@@ -109,3 +110,6 @@ ALTER TABLE registrations ADD COLUMN IF NOT EXISTS event_items JSON DEFAULT NULL
 
 -- Link Our Event items to a parent Event
 ALTER TABLE our_events ADD COLUMN IF NOT EXISTS event_id INT DEFAULT NULL;
+
+-- Event items selected in Add/Edit Event form (JSON array of our_events.id values)
+ALTER TABLE events ADD COLUMN IF NOT EXISTS event_items JSON DEFAULT NULL;

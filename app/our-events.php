@@ -17,7 +17,12 @@ if (is_post()) {
     try {
         $action = (string) post('action', 'save');
         if ($action === 'delete' && is_super()) {
-            noco()->destroy('our_events', post('id'));
+            $deleteId = (string) post('id', '');
+            $existingItem = $deleteId !== '' ? store()->get('our_events', $deleteId) : null;
+            noco()->destroy('our_events', $deleteId);
+            if ($existingItem && !empty($existingItem['event_id'])) {
+                sync_event_items_json_for_events([(int) $existingItem['event_id']]);
+            }
             flash('success', 'Event item deleted.');
             redirect('our-events');
         }
@@ -38,7 +43,10 @@ if (is_post()) {
             'status'     => in_array((string) post('status', 'Active'), ['Active','Inactive'], true) ? post('status', 'Active') : 'Active',
         ];
         $id = (string) post('id', '');
+        $oldEventId = 0;
         if ($id !== '') {
+            $existingItem = store()->get('our_events', $id);
+            if ($existingItem && !empty($existingItem['event_id'])) $oldEventId = (int) $existingItem['event_id'];
             store()->update('our_events', $id, $data);
             flash('success', 'Event item updated.');
         } else {
@@ -46,6 +54,7 @@ if (is_post()) {
             store()->create('our_events', $data);
             flash('success', 'Event item saved.');
         }
+        sync_event_items_json_for_events(array_filter([$oldEventId, (int) $eventId]));
         redirect('our-events');
     } catch (Throwable $e) {
         flash('error', $e->getMessage());
@@ -147,12 +156,6 @@ render_header('Event - Items', 'our-events');
       <input type="hidden" name="id" value="">
       <div class="body"><div class="form-grid">
         <label class="field full">Event
-          <select name="event_id" required>
-            <option value="">- Select event -</option>
-            <?php foreach ($parentEvents as $pe): $pid = (string) ($pe['id'] ?? ''); if ($pid === '') continue; ?>
-              <option value="<?= h($pid) ?>"><?= h($pe['event_name'] ?? '') ?><?= !empty($pe['event_date']) ? ' (' . h(fmt_date($pe['event_date'])) . ')' : '' ?></option>
-            <?php endforeach; ?>
-          </select>
         </label>
         <label class="field full">Event item <input name="event_name" required value="" placeholder="e.g. Drawing"></label>
         <label class="field">Status
