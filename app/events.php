@@ -13,15 +13,14 @@ foreach ($allOurEvents as $oe) {
     if ($oid !== '') $itemsById[$oid] = $oe;
 }
 $eventItemOptions = array_values(array_filter($allOurEvents, static function ($oe) {
-    $status = strtolower(trim((string) ($oe['status'] ?? 'Active')));
-    return $status === 'active' || !empty($oe['event_id']);
+    return strtolower(trim((string) ($oe['status'] ?? 'Active'))) === 'active';
 }));
-usort($eventItemOptions, static function ($a, $b) {
-    $aInactive = strtolower(trim((string) ($a['status'] ?? 'Active'))) !== 'active' ? 1 : 0;
-    $bInactive = strtolower(trim((string) ($b['status'] ?? 'Active'))) !== 'active' ? 1 : 0;
-    if ($aInactive !== $bInactive) return $aInactive <=> $bInactive;
-    return strcasecmp((string) ($a['event_name'] ?? ''), (string) ($b['event_name'] ?? ''));
-});
+usort($eventItemOptions, static fn($a, $b) => strcasecmp((string) ($a['event_name'] ?? ''), (string) ($b['event_name'] ?? '')));
+$itemLabels = [];
+foreach ($allOurEvents as $oe) {
+    $oid = (string) ($oe['id'] ?? '');
+    if ($oid !== '') $itemLabels[$oid] = (string) ($oe['event_name'] ?? '');
+}
 
 $resolveEmployee = static function (string $code) use ($employees): ?array {
     foreach ($employees as $e) {
@@ -287,17 +286,18 @@ render_header('Events', 'events');
       <div class="body"><div class="form-grid">
         <label class="field full">Event name <input name="event_name" required value="" placeholder="Event name"></label>
         <div class="field full">
-          <label for="event_items_dropdown">Event items <span style="font-weight:400;color:var(--text-muted)">(choose from dropdown)</span></label>
-          <select name="event_items[]" id="event_items_dropdown" multiple size="6">
+          <label for="event_item_picker">Event items <span style="font-weight:400;color:var(--text-muted)">(select one by one)</span></label>
+          <select id="event_item_picker">
+            <option value="">- Select event item -</option>
             <?php foreach ($eventItemOptions as $oe):
               $iid = (string) ($oe['id'] ?? '');
               if ($iid === '') continue;
-              $isItemActive = strtolower(trim((string) ($oe['status'] ?? 'Active'))) === 'active';
             ?>
-              <option value="<?= h($iid) ?>"<?= $isItemActive ? '' : ' data-inactive="1" disabled hidden' ?>><?= h($oe['event_name'] ?? '') ?><?= $isItemActive ? '' : ' (Inactive)' ?></option>
+              <option value="<?= h($iid) ?>"><?= h($oe['event_name'] ?? '') ?></option>
             <?php endforeach; ?>
           </select>
-          <div style="font-size:11px;color:var(--text-muted);margin-top:4px">Hold Ctrl (Windows) or Cmd (Mac) and click to select multiple event items.</div>
+          <div style="font-size:11px;color:var(--text-muted);margin-top:4px">Pick an item from the dropdown to add it. If it is already in the selected list, nothing is added.</div>
+          <div id="event_items_hidden_inputs"></div>
           <div id="event_items_selected_summary" style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:8px;font-size:12px"></div>
         </div>
         <label class="field">Date <input name="event_date" type="date" value=""></label>
@@ -331,53 +331,96 @@ render_header('Events', 'events');
 </div>
 <script>
 (function () {
-  var select = document.getElementById('event_items_dropdown');
+  var picker = document.getElementById('event_item_picker');
+  var hiddenWrap = document.getElementById('event_items_hidden_inputs');
   var presetInput = document.getElementById('_selected_event_item_ids');
   var summary = document.getElementById('event_items_selected_summary');
-  if (!select) return;
+  if (!picker || !hiddenWrap) return;
 
-  function updateSummary() {
-    if (!summary) return;
-    var names = [];
-    Array.from(select.options).forEach(function (opt) {
-      if (opt.selected && !opt.disabled) names.push(opt.textContent);
+  var labels = <?= json_encode($itemLabels, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
+  var selectedIds = [];
+
+  function labelFor(id) {
+    if (Object.prototype.hasOwnProperty.call(labels, id)) return String(labels[id]);
+    return '';
+  }
+
+  function render() {
+    hiddenWrap.textContent = '';
+    selectedIds.forEach(function (id) {
+      var inp = document.createElement('input');
+      inp.type = 'hidden';
+      inp.setAttribute('name', 'event_items[]');
+      inp.value = id;
+      hiddenWrap.appendChild(inp);
     });
+    if (!summary) return;
     summary.textContent = '';
     var caption = document.createElement('span');
-    caption.textContent = names.length ? ('Selected (' + names.length + '):') : 'No event items selected';
+    caption.className = 'selected-count-label';
+    caption.textContent = selectedIds.length ? ('Selected (' + selectedIds.length + '):') : 'No event items selected';
     summary.appendChild(caption);
-    names.forEach(function (name) {
+    selectedIds.forEach(function (id) {
       var badge = document.createElement('span');
-      badge.className = 'badge ok';
-      badge.textContent = name;
+      badge.className = 'badge ok selected-item-badge';
+      badge.setAttribute('data-item-id', id);
+      var nameSpan = document.createElement('span');
+      nameSpan.textContent = labelFor(id);
+      badge.appendChild(nameSpan);
+      var removeBtn = document.createElement('button');
+      removeBtn.type = 'button';
+      removeBtn.className = 'remove-selected-item';
+      removeBtn.setAttribute('data-remove-item', id);
+      removeBtn.title = 'Remove ' + labelFor(id);
+      removeBtn.style.cssText = 'border:0;background:transparent;color:inherit;cursor:pointer;padding:0 0 0 4px;font-size:14px;line-height:1';
+      removeBtn.textContent = '×';
+      removeBtn.addEventListener('click', function () { removeItem(id); });
+      badge.appendChild(removeBtn);
       summary.appendChild(badge);
     });
   }
 
-  function applyPreset(ids) {
-    var wanted = (ids || []).map(function (v) { return String(v); });
-    Array.from(select.options).forEach(function (opt) {
-      var match = wanted.indexOf(String(opt.value)) !== -1;
-      if (opt.getAttribute('data-inactive') === '1') {
-        opt.hidden = !match;
-        opt.disabled = !match;
-      }
-      opt.selected = match;
-    });
-    updateSummary();
+  function addItem(id) {
+    id = String(id || '').trim();
+    if (id === '') return;
+    if (selectedIds.indexOf(id) !== -1) return; // already in our array: do nothing
+    if (!labelFor(id)) return; // unknown/deleted item: ignore
+    selectedIds.push(id); // not in our array: add
+    render();
   }
 
-  select.addEventListener('change', updateSummary);
+  function removeItem(id) {
+    id = String(id);
+    selectedIds = selectedIds.filter(function (v) { return v !== id; });
+    render();
+  }
+
+  function setSelected(ids) {
+    selectedIds = [];
+    (ids || []).forEach(function (v) {
+      var s = String(v).trim();
+      if (s !== '' && labelFor(s) !== '' && selectedIds.indexOf(s) === -1) selectedIds.push(s);
+    });
+    render();
+  }
+
+  picker.addEventListener('change', function () {
+    addItem(picker.value);
+    picker.value = ''; // reset dropdown so next item can be picked one by one
+  });
+
   document.querySelectorAll('[data-open-modal="event-modal"]').forEach(function (btn) {
     btn.addEventListener('click', function () {
       setTimeout(function () {
         var raw = presetInput ? presetInput.value : '';
         var ids = raw ? raw.split(',').map(function (s) { return s.trim(); }).filter(Boolean) : [];
-        applyPreset(ids);
+        setSelected(ids);
+        picker.value = '';
       }, 0);
     });
   });
-  applyPreset([]);
+
+  render();
 })();
 </script>
 
