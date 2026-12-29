@@ -5,12 +5,6 @@ require_once __DIR__ . '/partials/layout.php';
 require_admin();
 
 $error = '';
-$parentEvents = safe_list('events');
-$parentEventById = [];
-foreach ($parentEvents as $pe) {
-    $pid = (string) ($pe['id'] ?? '');
-    if ($pid !== '') $parentEventById[$pid] = $pe;
-}
 
 if (is_post()) {
     verify_csrf();
@@ -21,6 +15,7 @@ if (is_post()) {
             $existingItem = $deleteId !== '' ? store()->get('our_events', $deleteId) : null;
             noco()->destroy('our_events', $deleteId);
             if ($existingItem && !empty($existingItem['event_id'])) {
+                // Keep parent event's event_items JSON in sync if this item was linked.
                 sync_event_items_json_for_events([(int) $existingItem['event_id']]);
             }
             flash('success', 'Event item deleted.');
@@ -35,18 +30,13 @@ if (is_post()) {
         }
         $name = trim((string) post('event_name', ''));
         if ($name === '') throw new RuntimeException('Event item name is required.');
-        $eventId = trim((string) post('event_id', ''));
-        if ($eventId === '' || !isset($parentEventById[$eventId])) throw new RuntimeException('Select the parent event for this event item.');
         $data = [
             'event_name' => $name,
-            'event_id'   => (int) $eventId,
             'status'     => in_array((string) post('status', 'Active'), ['Active','Inactive'], true) ? post('status', 'Active') : 'Active',
         ];
         $id = (string) post('id', '');
-        $oldEventId = 0;
         if ($id !== '') {
-            $existingItem = store()->get('our_events', $id);
-            if ($existingItem && !empty($existingItem['event_id'])) $oldEventId = (int) $existingItem['event_id'];
+            // Do not touch event_id here; items are linked to events from the Event form.
             store()->update('our_events', $id, $data);
             flash('success', 'Event item updated.');
         } else {
@@ -54,7 +44,6 @@ if (is_post()) {
             store()->create('our_events', $data);
             flash('success', 'Event item saved.');
         }
-        sync_event_items_json_for_events(array_filter([$oldEventId, (int) $eventId]));
         redirect('our-events');
     } catch (Throwable $e) {
         flash('error', $e->getMessage());
@@ -93,7 +82,7 @@ $ourEventStats = [
 render_header('Event - Items', 'our-events');
 ?>
 <div class="page-head">
-  <div><h1>Our Events</h1><div class="sub">Event items linked to parent Events (used in Student Registration)</div></div>
+  <div><h1>Event Items</h1><div class="sub">Event item names used in Events and Student Registration</div></div>
   <div class="actions">
     <button class="btn ghost" data-refresh>Refresh</button>
     <button class="btn primary" <?= modal_open_attrs('ourevent-modal', [], ['reset' => 1, 'title' => 'Add Event Item', 'submit-label' => 'Save']) ?>>+ Add Event Item</button>
@@ -112,12 +101,10 @@ render_header('Event - Items', 'our-events');
 <div class="table-wrap">
 <?php if (!$rows): ?><div class="empty"><span class="em-ico">*</span>No event items saved yet.</div><?php else: ?>
   <table>
-    <thead><tr><th>Event</th><th>Event Item</th><th>Total Students</th><th>Created Date</th><th>Created By</th><th>Status</th><th>Actions</th></tr></thead>
+    <thead><tr><th>Event Item</th><th>Total Students</th><th>Created Date</th><th>Created By</th><th>Status</th><th>Actions</th></tr></thead>
     <tbody>
     <?php foreach ($rows as $r): ?>
-      <?php $parentEvent = $parentEventById[(string) ($r['event_id'] ?? '')] ?? null; ?>
       <tr>
-        <td><?= h($parentEvent ? ($parentEvent['event_name'] ?? '-') : '-') ?></td>
         <td><strong><?= h($r['event_name'] ?: '-') ?></strong></td>
         <td><strong><?= (int) (($regByItemId[(string) ($r['id'] ?? '')] ?? 0) + ($legacyRegByItemName[strtolower(trim((string) ($r['event_name'] ?? '')))] ?? 0)) ?></strong></td>
         <td><?= h(fmt_date($r['created_at'] ?? null)) ?></td>
@@ -132,7 +119,7 @@ render_header('Event - Items', 'our-events');
             <button class="btn sm ghost" type="submit"><?= (($r['status'] ?? 'Active') === 'Active') ? 'Set Inactive' : 'Set Active' ?></button>
           </form>
           <button class="btn sm ghost" <?= modal_open_attrs('ourevent-modal', [
-              'id' => $r['id'], 'event_name' => $r['event_name'] ?? '', 'event_id' => (string) ($r['event_id'] ?? ''), 'status' => $r['status'] ?? 'Active',
+              'id' => $r['id'], 'event_name' => $r['event_name'] ?? '', 'status' => $r['status'] ?? 'Active',
           ], ['reset' => 1, 'mode' => 'edit', 'title' => 'Edit Event Item', 'submit-label' => 'Save']) ?>>Edit</button>
           <?php if (is_super()): ?>
             <form method="post" action="<?= h(page_url('our-events')) ?>" onsubmit="return confirm('Delete this event item?')">
@@ -155,8 +142,6 @@ render_header('Event - Items', 'our-events');
       <?= csrf_field() ?><input type="hidden" name="action" value="save">
       <input type="hidden" name="id" value="">
       <div class="body"><div class="form-grid">
-        <label class="field full">Event
-        </label>
         <label class="field full">Event item <input name="event_name" required value="" placeholder="e.g. Drawing"></label>
         <label class="field">Status
           <select name="status">
