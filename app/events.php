@@ -55,11 +55,21 @@ if (is_post()) {
             // Never trust browser values: every ID must exist in our_events and be Active (or already on this event).
             [$validItemIds, $selectedItemNames] = validate_event_dropdown_item_ids($submittedItems, $allOurEvents, $id, $alreadySelectedIds);
 
+            $hallTicketDate = trim((string) post('hall_ticket_date', ''));
+            if ($hallTicketDate !== '') {
+                $dt = DateTime::createFromFormat('Y-m-d', $hallTicketDate);
+                if (!$dt || $dt->format('Y-m-d') !== $hallTicketDate) {
+                    throw new RuntimeException('Hall ticket distribution date must be a valid date.');
+                }
+            } else {
+                $hallTicketDate = null;
+            }
+
             $data = [
                 'event_name'         => $eventName,
                 'event_date'         => post('event_date') ?: null,
                 'event_time'         => post('event_time') ?: null,
-                'location'           => trim((string) post('location', '')),
+                'hall_ticket_date'   => $hallTicketDate,
                 'host_name'          => trim((string) post('host_name', '')),
                 'employee_record_id' => $recordId !== '' ? $recordId : null,
                 'employee_id'        => $empCode,
@@ -98,7 +108,9 @@ if (is_post()) {
         }
     } catch (Throwable $e) {
         $msg = $e->getMessage();
-        if (str_contains($msg, 'event_items') && (str_contains($msg, 'Unknown column') || str_contains($msg, '1054'))) {
+        if (str_contains($msg, 'hall_ticket_date') && (str_contains($msg, 'Unknown column') || str_contains($msg, '1054'))) {
+            $msg = 'Database column events.hall_ticket_date is missing. Please run migration_event_hall_ticket_date.sql in phpMyAdmin first.';
+        } elseif (str_contains($msg, 'event_items') && (str_contains($msg, 'Unknown column') || str_contains($msg, '1054'))) {
             $msg = 'Database column events.event_items is missing. Please run migration_event_items.sql in phpMyAdmin first.';
         }
         flash('error', $msg);
@@ -180,7 +192,7 @@ if ($q !== '') {
         str_contains(strtolower((string) ($r['event_name'] ?? '')), $q) ||
         str_contains(strtolower((string) ($r['_item_names_label'] ?? '')), $q) ||
         str_contains(strtolower((string) ($r['host_name'] ?? '')), $q) ||
-        str_contains(strtolower((string) ($r['location'] ?? '')), $q) ||
+        str_contains(strtolower((string) ($r['hall_ticket_date'] ?? '')), $q) ||
         str_contains(strtolower((string) ($r['_employee_label'] ?? '')), $q)
     ));
 }
@@ -219,8 +231,8 @@ render_header('Events', 'events');
 </div>
 
 <form class="search-bar" method="get" action="<?= h(page_url('events')) ?>">
-  <input type="search" name="q" list="events-suggestions" autocomplete="off" placeholder="Search event, event item, host, location..." value="<?= h(get_param('q', '')) ?>">
-  <?php suggestions_datalist($suggestionRows, ['event_name', 'event_item', 'host_name', 'location'], 'events-suggestions'); ?>
+  <input type="search" name="q" list="events-suggestions" autocomplete="off" placeholder="Search event, event item, host, hall ticket date..." value="<?= h(get_param('q', '')) ?>">
+  <?php suggestions_datalist($suggestionRows, ['event_name', 'event_item', 'host_name', 'hall_ticket_date'], 'events-suggestions'); ?>
   <button class="btn blue sm" type="submit">Search</button>
   <a class="btn ghost sm" href="<?= h(page_url('events')) ?>">Clear</a>
 </form>
@@ -228,17 +240,17 @@ render_header('Events', 'events');
 <div class="table-wrap">
 <?php if (!$rows): ?><div class="empty"><span class="em-ico">*</span><?= $q !== '' ? 'No matching events found.' : 'No events scheduled yet.' ?></div><?php else: ?>
   <table>
-    <thead><tr><th>Event</th><th>Event Items</th><th>Students (Total / Part. / Wait.)</th><th>Date</th><th>Time</th><th>Location</th><th>Host</th><th>Employee</th><th>Feedback</th><th>Actions</th></tr></thead>
+    <thead><tr><th>Event</th><th>Event Items</th><th>Students (Total / Part. / Wait.)</th><th>Date</th><th>Time</th><th>Hall Ticket Distribution</th><th>Host</th><th>Employee</th><th>Feedback</th><th>Actions</th></tr></thead>
     <tbody>
     <?php foreach ($rows as $r): ?>
       <tr>
-        <td><strong><?= h($r['event_name'] ?: '') ?></strong></td>
+        <td><a href="<?= h(page_url('view-event', ['id' => $r['id']])) ?>" style="color:inherit;text-decoration:none"><strong><?= h($r['event_name'] ?: '') ?></strong></a></td>
         <td><?= !empty($r['_item_names_label']) ? h($r['_item_names_label']) : '<span class="muted">-</span>' ?></td>
         <?php $rc = $regByEvent[strtolower(trim((string) ($r['event_name'] ?? '')))] ?? ['total' => 0, 'participated' => 0, 'waiting' => 0]; ?>
         <td><?= (int) $rc['total'] ?> <span class="muted">(<?= (int) $rc['participated'] ?> / <?= (int) $rc['waiting'] ?>)</span></td>
         <td><?= h(fmt_date($r['event_date'] ?? null)) ?></td>
         <td><?= h(fmt_time($r['event_time'] ?? null)) ?></td>
-        <td><?= h($r['location'] ?: '') ?></td>
+        <td><?= h(fmt_date($r['hall_ticket_date'] ?? null)) ?></td>
         <td><?= h($r['host_name'] ?: '') ?></td>
         <td><?= h($r['_employee_label'] ?: '-') ?></td>
         <td style="max-width:260px">
@@ -250,6 +262,7 @@ render_header('Events', 'events');
           <?php endif; ?>
         </td>
         <td class="row-actions">
+          <a class="btn sm ghost" href="<?= h(page_url('view-event', ['id' => $r['id']])) ?>">View</a>
           <button class="btn sm ghost" <?= modal_open_attrs('feedback-modal', [
               'id' => $r['id'], 'feedback' => $r['feedback'] ?? '',
               '_feedback_event' => trim(($r['event_name'] ?? '') . ' - ' . fmt_date($r['event_date'] ?? null) . ' ' . fmt_time($r['event_time'] ?? null)),
@@ -258,7 +271,8 @@ render_header('Events', 'events');
               'id' => $r['id'], 'event_name' => $r['event_name'] ?? '',
               'event_date' => substr((string) ($r['event_date'] ?? ''), 0, 10),
               'event_time' => substr((string) ($r['event_time'] ?? ''), 0, 5),
-              'location' => $r['location'] ?? '', 'host_name' => $r['host_name'] ?? '',
+              'hall_ticket_date' => substr((string) ($r['hall_ticket_date'] ?? ''), 0, 10),
+              'host_name' => $r['host_name'] ?? '',
               'employee_id' => $r['employee_id'] ?? '',
               '_selected_event_item_ids' => $r['_item_ids'] ?? [],
           ], ['reset' => 1, 'mode' => 'edit', 'title' => 'Edit Event', 'submit-label' => 'Save Changes']) ?>>Edit</button>
@@ -302,7 +316,7 @@ render_header('Events', 'events');
         </div>
         <label class="field">Date <input name="event_date" type="date" value=""></label>
         <label class="field">Time <input name="event_time" type="time" value=""></label>
-        <label class="field">Event location <input name="location" value="" placeholder="Location"></label>
+        <label class="field">Hall ticket distribution date <input name="hall_ticket_date" type="date" value=""></label>
         <label class="field">Event host (visited schools)
           <select name="host_name" required>
             <option value="">- Select visited school -</option>

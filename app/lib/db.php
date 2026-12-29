@@ -310,7 +310,7 @@ final class Store
             'schools' => ['school_code','school_name','city','area','total_strength','coordinator_name','coordinator_number','coordinator_designation','favourite_date_1','favourite_date_2','favourite_date_3','status','employee_record_id','employee_id','employee_name'],
             'notifications' => ['employee_record_id','title','body','link','is_read','created_at'],
             'registrations' => ['school_id','school_name','student_name','class','district','area','event_name','event_item','event_items','phone_number','amount','status'],
-            'events' => ['event_name','event_date','event_time','location','host_name','employee_record_id','employee_id','employee_name','feedback','feedback_by','feedback_at','event_items'],
+            'events' => ['event_name','event_date','event_time','location','hall_ticket_date','host_name','employee_record_id','employee_id','employee_name','feedback','feedback_by','feedback_at','event_items'],
             'our_events' => ['event_name','event_id','event_time','who','status','created_by'],
             'departments' => ['name','created_by'],
             'designations' => ['department_id','name'],

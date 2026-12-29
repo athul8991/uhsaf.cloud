@@ -50,6 +50,7 @@ CREATE TABLE IF NOT EXISTS events (
   event_date DATE DEFAULT NULL,
   event_time TIME DEFAULT NULL,
   location VARCHAR(200) DEFAULT NULL,
+  hall_ticket_date DATE DEFAULT NULL,
   host_name VARCHAR(200) DEFAULT NULL,
   employee_record_id INT DEFAULT NULL,
   employee_id VARCHAR(60) DEFAULT NULL,
@@ -113,3 +114,6 @@ ALTER TABLE our_events ADD COLUMN IF NOT EXISTS event_id INT DEFAULT NULL;
 
 -- Event items selected in Add/Edit Event form (JSON array of our_events.id values)
 ALTER TABLE events ADD COLUMN IF NOT EXISTS event_items JSON DEFAULT NULL;
+
+-- Hall ticket distribution date on Events (replaces location in the form; location column kept for existing data)
+ALTER TABLE events ADD COLUMN IF NOT EXISTS hall_ticket_date DATE DEFAULT NULL;
