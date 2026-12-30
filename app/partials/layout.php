@@ -5,14 +5,16 @@ function render_header(string $title, string $active = '', array $extra = []): v
 {
     $u = current_user();
     $cfg = cfg();
+    // Pages may pass 'dashboard' or legacy 'dashboard.php'; normalize for active matching.
+    $active = preg_replace('/\.php$/i', '', $active) ?? $active;
 
     // Each menu entry: route, icon, label, minimum role.
     $nav = [
-        'Overview' => [
+        'OVERVIEW' => [
             ['dashboard', '&#9632;', 'Dashboard', 'all'],
             ['notifications', '&#9993;', 'Notifications', 'all'],
         ],
-        'Employee Management' => [
+        'EMPLOYEE MANAGEMENT' => [
             ['departments', '&#9638;', 'Departments', 'admin'],
             ['employees', '&#9823;', 'Employees', 'admin'],
             ['attendance', '&#9673;', 'Attendance', 'all'],
@@ -20,21 +22,21 @@ function render_header(string $title, string $active = '', array $extra = []): v
             ['tasks', '&#10003;', 'Tasks', 'all'],
             ['grievances', '&#9878;', 'Grievances', 'all'],
         ],
-        'School Management' => [
+        'SCHOOL MANAGEMENT' => [
             ['schools', '&#8962;', 'Schools', 'admin'],
             ['registrations', '&#9998;', 'Registrations', 'admin'],
             ['visits', '&#9672;', 'School Visits', 'all'],
         ],
-        'Event Management' => [
+        'EVENT MANAGEMENT' => [
             ['events', '&#9733;', 'Events', 'admin'],
             ['our-events', '&#10022;', 'Event Items', 'admin'],
         ],
-        'Administration' => [
+        'ADMINISTRATION' => [
             ['reports', '&#9636;', 'Reports', 'admin'],
             ['users', '&#9881;', 'Admins', 'super'],
             ['settings', '&#9881;', 'Settings', 'super'],
         ],
-        'Account' => [
+        'ACCOUNT' => [
             ['profile', '&#9679;', 'Profile', 'all'],
         ],
     ];

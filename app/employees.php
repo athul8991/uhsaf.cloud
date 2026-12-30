@@ -31,14 +31,25 @@ if (is_post()) {
             'background_verification' => trim((string) post('background_verification', '')) ?: null,
             'background_verification_notes' => trim((string) post('background_verification_notes', '')) ?: null,
         ];
-        foreach (['aadhaar_file' => 'aadhaar_file', 'pan_file' => 'pan_file', 'certificate_file' => 'certificate_file'] as $field => $column) {
+        $id = (string) post('id', '');
+        foreach (['aadhaar_file' => 'aadhaar_file', 'pan_file' => 'pan_file'] as $field => $column) {
             $path = save_uploaded_document($field, ['application/pdf']);
             if ($path !== null) $data[$column] = $path;
+        }
+        $existingCertificates = [];
+        $existingEmployee = null;
+        if ($id !== '') {
+            $existingEmployee = store()->get('employees', $id);
+            $existingCertificates = employee_certificate_items($existingEmployee['certificate_file'] ?? null);
+        }
+        $newCertificates = save_employee_certificate_uploads($existingCertificates);
+        if (!empty($newCertificates)) {
+            // New uploads append; existing files remain available.
+            $data['certificate_file'] = json_encode($newCertificates, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
         }
         $profileImage = save_uploaded_document('profile_image', ['image/jpeg', 'image/png', 'image/webp'], 5 * 1024 * 1024);
         if ($profileImage !== null) $data['profile_image'] = $profileImage;
         if ($data['full_name'] === '') throw new RuntimeException('Full name is required.');
-        $id = (string) post('id', '');
         $password = (string) post('password', '');
         $passwordConfirm = (string) post('password_confirm', '');
         $username = trim((string) post('username', ''));
@@ -233,24 +244,8 @@ render_header('Employees', 'employees');
               'status' => $e['status'] ?? 'Active', 'username' => '', 'password' => '', 'password_confirm' => '',
               'background_verification' => $e['background_verification'] ?? '',
               'background_verification_notes' => $e['background_verification_notes'] ?? '',
-          ];
-          $viewFill = [
-              '_ev_name' => (string) ($e['full_name'] ?? ''),
-              '_ev_code' => (string) ($e['employee_id'] ?? ''),
-              '_ev_email' => (string) ($e['email'] ?? ''),
-              '_ev_phone' => (string) ($e['phone'] ?? ''),
-              '_ev_dept' => (string) ($e['department_name'] ?? ''),
-              '_ev_desig' => (string) ($e['designation_name'] ?? ''),
-              '_ev_joining' => substr((string) ($e['joining_date'] ?? ''), 0, 10),
-              '_ev_status' => (string) ($e['status'] ?? 'Active'),
-              '_ev_bg' => (string) ($e['background_verification'] ?? 'Pending'),
-              '_ev_bg_notes' => (string) ($e['background_verification_notes'] ?? ''),
-              '_ev_photo' => public_file_url($e['profile_image'] ?? ''),
-              '_ev_aadhaar' => public_file_url($e['aadhaar_file'] ?? ''),
-              '_ev_pan' => public_file_url($e['pan_file'] ?? ''),
-              '_ev_cert' => public_file_url($e['certificate_file'] ?? ''),
           ]; ?>
-          <button class="btn sm blue" <?= modal_open_attrs('emp-view-modal', $viewFill, ['reset' => 1, 'title' => 'Employee Details']) ?>>View</button>
+          <a class="btn sm blue" href="<?= h(page_url('view-employee', ['id' => $e['id']])) ?>">View</a>
           <button class="btn sm ghost" <?= modal_open_attrs('emp-modal', $empFill, ['reset' => 1, 'mode' => 'edit', 'title' => 'Edit Employee', 'submit-label' => 'Save Employee']) ?>>Edit</button>
           <button class="btn sm ghost" <?= modal_open_attrs('emp-modal', $empFill, ['reset' => 1, 'mode' => 'reset', 'title' => 'Reset Employee Password', 'submit-label' => 'Reset Password', 'focus' => 'emp-new-password']) ?>>Reset Password</button>
           <?php if (is_super()): ?>
@@ -299,10 +294,27 @@ render_header('Employees', 'employees');
           <?php endforeach; ?>
         </select></label>
 
-        <div class="field full" style="margin-top:4px;color:var(--text-muted);font-size:12px">Documents (PDF). Uploading a new file replaces the existing one; leave blank to keep current.</div>
+        <div class="field full" style="margin-top:4px;color:var(--text-muted);font-size:12px">Documents (PDF). Uploading a new Aadhaar/PAN replaces the existing one; leave blank to keep current. Certificates can have a title and you can add multiple files.</div>
         <label class="field">Aadhaar (PDF) <input name="aadhaar_file" type="file" accept="application/pdf,.pdf"></label>
         <label class="field">PAN (PDF) <input name="pan_file" type="file" accept="application/pdf,.pdf"></label>
-        <label class="field">Certificate (PDF) <input name="certificate_file" type="file" accept="application/pdf,.pdf"></label>
+        <div class="field full" id="certificate-upload-wrap">
+          <div style="font-weight:600;margin-bottom:6px">Certificates (PDF, optional)</div>
+          <div id="cert-rows" style="display:flex;flex-direction:column;gap:8px">
+            <div class="cert-row" style="display:grid;grid-template-columns:minmax(140px,1fr) minmax(180px,1.4fr) auto;gap:8px;align-items:end">
+              <label style="display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--text-muted)">Title
+                <input name="certificate_titles[]" placeholder="e.g. SSLC">
+              </label>
+              <label style="display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--text-muted)">Certificate PDF
+                <input name="certificate_files[]" type="file" accept="application/pdf,.pdf">
+              </label>
+              <button type="button" class="btn sm ghost cert-remove" title="Remove row" style="display:none">Remove</button>
+            </div>
+          </div>
+          <div style="margin-top:8px;display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+            <button type="button" class="btn sm ghost" id="add-cert-row">+ Add certificate</button>
+            <span style="color:var(--text-muted);font-size:11px">Each file is saved using its title name (e.g. sslc_...). Leave blank to keep existing certificates.</span>
+          </div>
+        </div>
         <label class="field">Background verification
           <select name="background_verification">
             <option value="">- Select status -</option>
@@ -327,72 +339,48 @@ render_header('Employees', 'employees');
     </form>
   </div>
 </div>
-<div class="modal-backdrop" id="emp-view-modal" hidden>
-  <div class="modal">
-    <header><h3>Employee Details</h3><button class="btn ghost sm" type="button" data-close-modal="emp-view-modal">x</button></header>
-    <div class="body">
-      <div style="display:flex;gap:16px;align-items:flex-start;flex-wrap:wrap">
-        <img id="_ev_photo" alt="Profile" style="width:84px;height:84px;border-radius:14px;object-fit:cover;border:1px solid var(--line);display:none;background:#fff">
-        <div id="_ev_photo_empty" style="width:84px;height:84px;border-radius:14px;display:flex;align-items:center;justify-content:center;background:rgba(15,118,110,.12);color:#0f766e;font-weight:700;font-size:24px;border:1px solid var(--line)">E</div>
-        <div class="form-grid" style="flex:1;min-width:260px">
-          <div class="field"><div style="font-size:12px;color:var(--text-muted)">Name</div><div id="_ev_name" style="font-weight:700"></div></div>
-          <div class="field"><div style="font-size:12px;color:var(--text-muted)">Employee Code</div><div id="_ev_code"></div></div>
-          <div class="field"><div style="font-size:12px;color:var(--text-muted)">Email</div><div id="_ev_email"></div></div>
-          <div class="field"><div style="font-size:12px;color:var(--text-muted)">Phone</div><div id="_ev_phone"></div></div>
-          <div class="field"><div style="font-size:12px;color:var(--text-muted)">Department</div><div id="_ev_dept"></div></div>
-          <div class="field"><div style="font-size:12px;color:var(--text-muted)">Designation</div><div id="_ev_desig"></div></div>
-          <div class="field"><div style="font-size:12px;color:var(--text-muted)">Joining Date</div><div id="_ev_joining"></div></div>
-          <div class="field"><div style="font-size:12px;color:var(--text-muted)">Status</div><div id="_ev_status"></div></div>
-          <div class="field"><div style="font-size:12px;color:var(--text-muted)">Background Verification</div><div id="_ev_bg"></div></div>
-          <div class="field full"><div style="font-size:12px;color:var(--text-muted)">Verification Notes</div><div id="_ev_bg_notes" style="white-space:pre-wrap"></div></div>
-        </div>
-      </div>
-
-      <div style="margin-top:18px">
-        <div style="font-size:12px;color:var(--text-muted);margin-bottom:8px">Documents (Admin / Super Admin only)</div>
-        <div class="form-grid">
-          <div class="field"><div style="font-weight:600;margin-bottom:6px">Aadhaar</div><div id="_ev_aadhaar"></div></div>
-          <div class="field"><div style="font-weight:600;margin-bottom:6px">PAN</div><div id="_ev_pan"></div></div>
-          <div class="field"><div style="font-weight:600;margin-bottom:6px">Certificate</div><div id="_ev_cert"></div></div>
-        </div>
-      </div>
-    </div>
-    <footer><button class="btn ghost" type="button" data-close-modal="emp-view-modal">Close</button></footer>
-  </div>
-</div>
-
 <script>
-document.addEventListener('click', function (e) {
-  const btn = e.target.closest('[data-open-modal="emp-view-modal"]');
-  if (!btn) return;
-  let fill = {};
-  try { fill = JSON.parse(btn.dataset.fill || '{}'); } catch (_) {}
-  setTimeout(function () {
-    const setText = function (id, val) { const el = document.getElementById(id); if (el) el.textContent = (val && String(val).trim()) ? String(val) : '-'; };
-    setText('_ev_name', fill._ev_name); setText('_ev_code', fill._ev_code); setText('_ev_email', fill._ev_email);
-    setText('_ev_phone', fill._ev_phone); setText('_ev_dept', fill._ev_dept); setText('_ev_desig', fill._ev_desig);
-    setText('_ev_joining', fill._ev_joining); setText('_ev_status', fill._ev_status); setText('_ev_bg', fill._ev_bg || 'Pending');
-    setText('_ev_bg_notes', fill._ev_bg_notes);
-
-    const photo = String(fill._ev_photo || '').trim();
-    const img = document.getElementById('_ev_photo');
-    const empty = document.getElementById('_ev_photo_empty');
-    if (img) { img.src = photo; img.style.display = photo ? 'block' : 'none'; img.onerror = function(){ img.style.display='none'; if(empty) empty.style.display='flex'; }; }
-    if (empty) empty.style.display = photo ? 'none' : 'flex';
-
-    function docLinks(id, path) {
-      const el = document.getElementById(id); if (!el) return;
-      const p = String(path || '').trim();
-      if (!p) { el.innerHTML = '<span style="color:var(--text-muted)">Not uploaded</span>'; return; }
-      const view = '/download?file=' + encodeURIComponent(p);
-      const dl = view + '&download=1';
-      el.innerHTML = '<a class="btn sm ghost" href="' + view + '" target="_blank" rel="noopener">View</a> <a class="btn sm blue" href="' + dl + '">Download</a>';
-    }
-    docLinks('_ev_aadhaar', fill._ev_aadhaar);
-    docLinks('_ev_pan', fill._ev_pan);
-    docLinks('_ev_cert', fill._ev_cert);
-  }, 0);
-});
+(function () {
+  var wrap = document.getElementById('cert-rows');
+  var addBtn = document.getElementById('add-cert-row');
+  if (!wrap || !addBtn) return;
+  function refreshRemoveButtons() {
+    var rows = wrap.querySelectorAll('.cert-row');
+    rows.forEach(function (row) {
+      var btn = row.querySelector('.cert-remove');
+      if (btn) btn.style.display = rows.length > 1 ? '' : 'none';
+    });
+  }
+  function makeRow() {
+    var row = document.createElement('div');
+    row.className = 'cert-row';
+    row.style.cssText = 'display:grid;grid-template-columns:minmax(140px,1fr) minmax(180px,1.4fr) auto;gap:8px;align-items:end';
+    row.innerHTML = '<label style="display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--text-muted)">Title'
+      + '<input name="certificate_titles[]" placeholder="e.g. Plus Two"></label>'
+      + '<label style="display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--text-muted)">Certificate PDF'
+      + '<input name="certificate_files[]" type="file" accept="application/pdf,.pdf"></label>'
+      + '<button type="button" class="btn sm ghost cert-remove" title="Remove row">Remove</button>';
+    row.querySelector('.cert-remove').addEventListener('click', function () { row.remove(); refreshRemoveButtons(); });
+    return row;
+  }
+  wrap.querySelectorAll('.cert-remove').forEach(function (btn) {
+    btn.addEventListener('click', function () { var row = btn.closest('.cert-row'); if (row) { row.remove(); refreshRemoveButtons(); } });
+  });
+  addBtn.addEventListener('click', function () { wrap.appendChild(makeRow()); refreshRemoveButtons(); });
+  document.querySelectorAll('[data-open-modal="emp-modal"]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      setTimeout(function () {
+        // Reset to one empty certificate row for a clean Add/Edit form (existing certs remain saved).
+        wrap.innerHTML = '';
+        var row = makeRow();
+        row.querySelector('.cert-remove').style.display = 'none';
+        wrap.appendChild(row);
+        refreshRemoveButtons();
+      }, 0);
+    });
+  });
+  refreshRemoveButtons();
+})();
 </script>
 
 <script>

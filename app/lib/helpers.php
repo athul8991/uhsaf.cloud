@@ -305,8 +305,22 @@ function public_file_url($path): string
     return preg_match('#^(?:https?:|data:|/)#i', $p) ? $p : '/' . $p;
 }
 
+/** Detect MIME from file magic bytes (fallback when finfo/mime_content_type are unavailable). */
+function detect_file_mime(string $tmp): string
+{
+    $fh = @fopen($tmp, 'rb');
+    if (!$fh) return '';
+    $head = (string) fread($fh, 16);
+    fclose($fh);
+    if (str_starts_with($head, '%PDF-')) return 'application/pdf';
+    if (str_starts_with($head, "\xFF\xD8\xFF")) return 'image/jpeg';
+    if (str_starts_with($head, "\x89PNG\r\n\x1A\n")) return 'image/png';
+    if (strlen($head) >= 12 && str_starts_with($head, 'RIFF') && substr($head, 8, 4) === 'WEBP') return 'image/webp';
+    return '';
+}
+
 /** Save an uploaded document (PDF/image) under public/uploads and return its public path. */
-function save_uploaded_document(string $field, array $allowedMimes = ['application/pdf'], int $maxBytes = 10 * 1024 * 1024): ?string
+function save_uploaded_document(string $field, array $allowedMimes = ['application/pdf'], int $maxBytes = 10 * 1024 * 1024, ?string $namePrefix = null): ?string
 {
     if (empty($_FILES[$field]) || !is_array($_FILES[$field])) return null;
     $file = $_FILES[$field];
@@ -324,6 +338,7 @@ function save_uploaded_document(string $field, array $allowedMimes = ['applicati
         if ($f) { $mime = (string) finfo_file($f, $tmp); finfo_close($f); }
     }
     if ($mime === '' && function_exists('mime_content_type')) $mime = (string) mime_content_type($tmp);
+    if ($mime === '') $mime = detect_file_mime($tmp);
     if (!in_array($mime, $allowedMimes, true)) {
         throw new RuntimeException('Invalid file type for ' . $field . '.');
     }
@@ -331,15 +346,107 @@ function save_uploaded_document(string $field, array $allowedMimes = ['applicati
         'application/pdf' => 'pdf',
         'image/jpeg' => 'jpg',
         'image/png' => 'png',
+        'image/webp' => 'webp',
         default => 'bin',
     };
 
     $dir = realpath(__DIR__ . '/../../public') ?: (__DIR__ . '/../../public');
     $dir .= '/uploads/documents';
     if (!is_dir($dir)) mkdir($dir, 0775, true);
-    $name = $field . '_' . date('Ymd_His') . '_' . bin2hex(random_bytes(4)) . '.' . $ext;
+    $base = trim((string) ($namePrefix ?? $field));
+    $base = preg_replace('/[^A-Za-z0-9_-]+/', '_', $base) ?: $field;
+    $base = trim($base, '_');
+    if ($base === '') $base = $field;
+    $name = strtolower($base) . '_' . date('Ymd_His') . '_' . bin2hex(random_bytes(4)) . '.' . $ext;
     if (!move_uploaded_file($tmp, $dir . '/' . $name)) throw new RuntimeException('Failed to save ' . $field . '.');
     return '/uploads/documents/' . $name;
+}
+
+/** Normalize employee certificate storage to a list of ['title'=>..., 'file'=>...]. */
+function employee_certificate_items($raw): array
+{
+    $value = $raw;
+    if (is_string($value)) {
+        $trimmed = trim($value);
+        if ($trimmed === '') return [];
+        $decoded = json_decode($trimmed, true);
+        $value = is_array($decoded) ? $decoded : $trimmed;
+    }
+    $items = [];
+    if (is_string($value)) {
+        $path = public_file_url($value);
+        if ($path !== '') $items[] = ['title' => 'Certificate', 'file' => $path];
+        return $items;
+    }
+    if (!is_array($value)) return [];
+    $isAssoc = array_keys($value) !== range(0, count($value) - 1);
+    if ($isAssoc && isset($value['file'])) $value = [$value];
+    foreach ($value as $item) {
+        $title = '';
+        $file = '';
+        if (is_string($item)) {
+            $file = public_file_url($item);
+            $title = 'Certificate' . (count($items) + 1 > 1 ? ' ' . (count($items) + 1) : '');
+        } elseif (is_array($item)) {
+            $file = public_file_url($item['file'] ?? ($item['path'] ?? ($item['url'] ?? '')));
+            $title = trim((string) ($item['title'] ?? ($item['name'] ?? ($item['label'] ?? ''))));
+        }
+        if ($file === '') continue;
+        if ($title === '') $title = 'Certificate';
+        $items[] = ['title' => $title, 'file' => $file];
+    }
+    return $items;
+}
+
+function employee_certificate_paths($raw): array
+{
+    $paths = [];
+    foreach (employee_certificate_items($raw) as $item) {
+        $p = (string) ($item['file'] ?? '');
+        if ($p !== '') $paths[] = $p;
+    }
+    return $paths;
+}
+
+/** Save titled certificate uploads (certificate_titles[] + certificate_files[]). */
+function save_employee_certificate_uploads(array $existingItems = []): array
+{
+    $titles = $_POST['certificate_titles'] ?? [];
+    if (!is_array($titles)) $titles = [$titles];
+    $files = $_FILES['certificate_files'] ?? null;
+    if (!$files || !is_array($files) || !isset($files['name'])) return $existingItems;
+
+    $names = is_array($files['name']) ? $files['name'] : [$files['name']];
+    $count = max(count($titles), count($names));
+    $items = array_values($existingItems);
+    $defaultNum = count($items) + 1;
+
+    for ($i = 0; $i < $count; $i++) {
+        $title = trim((string) ($titles[$i] ?? ''));
+        $name = $names[$i] ?? '';
+        $err = is_array($files['error'] ?? null) ? (int) ($files['error'][$i] ?? UPLOAD_ERR_NO_FILE) : (int) ($files['error'] ?? UPLOAD_ERR_NO_FILE);
+        $hasFile = $err !== UPLOAD_ERR_NO_FILE && trim((string) $name) !== '';
+        if (!$hasFile) {
+            // If a title was entered but no file chosen, ignore silently (optional upload row).
+            continue;
+        }
+        if ($title === '') $title = 'Certificate ' . $defaultNum;
+        $singleField = '__cert_' . $i;
+        $_FILES[$singleField] = [
+            'name' => $name,
+            'type' => is_array($files['type'] ?? null) ? ($files['type'][$i] ?? '') : ($files['type'] ?? ''),
+            'tmp_name' => is_array($files['tmp_name'] ?? null) ? ($files['tmp_name'][$i] ?? '') : ($files['tmp_name'] ?? ''),
+            'error' => $err,
+            'size' => is_array($files['size'] ?? null) ? ($files['size'][$i] ?? 0) : ($files['size'] ?? 0),
+        ];
+        $path = save_uploaded_document($singleField, ['application/pdf'], 10 * 1024 * 1024, $title);
+        unset($_FILES[$singleField]);
+        if ($path !== null) {
+            $items[] = ['title' => $title, 'file' => $path];
+            $defaultNum++;
+        }
+    }
+    return $items;
 }
 
 /** Normalize a browser/JSON event item selection into unique positive integer IDs. */
@@ -614,7 +721,7 @@ function school_coordinator_map(): array
 {
     $map = [];
     try {
-        foreach (safe_list('visits') as $v) {
+        foreach (store()->list('visits') as $v) {
             $key = strtolower(trim((string) ($v['school_name'] ?? '')));
             if ($key === '') continue;
             $map[$key] = [
@@ -622,7 +729,7 @@ function school_coordinator_map(): array
                 'number' => trim((string) ($v['coordinator_number'] ?? '')),
             ];
         }
-        foreach (safe_list('schools') as $s) {
+        foreach (store()->list('schools') as $s) {
             $key = strtolower(trim((string) ($s['school_name'] ?? '')));
             if ($key === '') continue;
             $prev = $map[$key] ?? ['name' => '', 'number' => ''];
@@ -654,7 +761,7 @@ function sync_event_coordinator_to_school_visits(string $schoolName, string $coo
 
     try {
         foreach (['schools', 'visits'] as $resource) {
-            foreach (safe_list($resource) as $row) {
+            foreach (store()->list($resource) as $row) {
                 if (strtolower(trim((string) ($row['school_name'] ?? ''))) !== $key) continue;
                 $update = [];
                 foreach ($patch as $col => $value) {

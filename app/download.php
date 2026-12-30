@@ -23,9 +23,12 @@ if (!is_admin()) {
     $emp = my_employee_record_id() ? store()->get('employees', my_employee_record_id()) : null;
     $allowed = [];
     if ($emp) {
-        foreach (['profile_image', 'aadhaar_file', 'pan_file', 'certificate_file'] as $k) {
+        foreach (['profile_image', 'aadhaar_file', 'pan_file'] as $k) {
             $u = public_file_url($emp[$k] ?? '');
             if ($u !== '') $allowed[$u] = true;
+        }
+        foreach (employee_certificate_paths($emp['certificate_file'] ?? null) as $u) {
+            $allowed[$u] = true;
         }
     }
     if (!isset($allowed[$path])) {

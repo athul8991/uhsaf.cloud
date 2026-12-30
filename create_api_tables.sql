@@ -93,7 +93,7 @@ CREATE TABLE IF NOT EXISTS device_tokens (
 -- Employee document uploads / verification (additive)
 ALTER TABLE employees ADD COLUMN IF NOT EXISTS aadhaar_file VARCHAR(255) DEFAULT NULL;
 ALTER TABLE employees ADD COLUMN IF NOT EXISTS pan_file VARCHAR(255) DEFAULT NULL;
-ALTER TABLE employees ADD COLUMN IF NOT EXISTS certificate_file VARCHAR(255) DEFAULT NULL;
+ALTER TABLE employees ADD COLUMN IF NOT EXISTS certificate_file TEXT DEFAULT NULL;
 ALTER TABLE employees ADD COLUMN IF NOT EXISTS background_verification VARCHAR(120) DEFAULT NULL;
 ALTER TABLE employees ADD COLUMN IF NOT EXISTS background_verification_notes TEXT DEFAULT NULL;
 ALTER TABLE employees ADD COLUMN IF NOT EXISTS profile_image VARCHAR(255) DEFAULT NULL;
@@ -120,6 +120,10 @@ ALTER TABLE events ADD COLUMN IF NOT EXISTS event_items JSON DEFAULT NULL;
 -- Hall ticket distribution date on Events (replaces location in the form; location column kept for existing data)
 ALTER TABLE events ADD COLUMN IF NOT EXISTS hall_ticket_date DATE DEFAULT NULL;
 
--- Optional school coordinator details on Events (independent of employee reference)
+-- Optional school coordinator details on Events, Visits and Schools (independent of employee reference)
 ALTER TABLE events ADD COLUMN IF NOT EXISTS coordinator_name VARCHAR(160) DEFAULT NULL;
 ALTER TABLE events ADD COLUMN IF NOT EXISTS coordinator_number VARCHAR(60) DEFAULT NULL;
+ALTER TABLE visits ADD COLUMN IF NOT EXISTS coordinator_name VARCHAR(160) DEFAULT NULL;
+ALTER TABLE visits ADD COLUMN IF NOT EXISTS coordinator_number VARCHAR(60) DEFAULT NULL;
+ALTER TABLE schools ADD COLUMN IF NOT EXISTS coordinator_name VARCHAR(160) DEFAULT NULL;
+ALTER TABLE schools ADD COLUMN IF NOT EXISTS coordinator_number VARCHAR(60) DEFAULT NULL;
