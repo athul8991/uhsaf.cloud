@@ -71,13 +71,16 @@ render_header('Profile', 'profile');
   <section class="card">
     <h2><span class="accent"></span>Account</h2>
     <div style="display:flex;gap:16px;align-items:flex-start;margin-bottom:14px">
-      <?php if ($profileSrc !== ''): ?>
-        <img src="<?= h($profileSrc) ?>" alt="Profile" style="width:84px;height:84px;border-radius:16px;object-fit:cover;border:1px solid var(--line);background:#fff">
-      <?php else: ?>
-        <div style="width:84px;height:84px;border-radius:16px;display:flex;align-items:center;justify-content:center;background:rgba(15,118,110,.12);color:#0f766e;font-weight:700;font-size:28px;border:1px solid var(--line)">
-          <?= h(strtoupper(u_substr(my_name(), 0, 1) ?: 'U')) ?>
-        </div>
-      <?php endif; ?>
+      <label for="profile_image_input" title="Change profile photo" style="position:relative;width:84px;height:84px;flex:0 0 84px;cursor:pointer;display:block">
+        <?php if ($profileSrc !== ''): ?>
+          <img src="<?= h($profileSrc) ?>" alt="Profile" style="width:84px;height:84px;border-radius:16px;object-fit:cover;border:1px solid var(--line);background:#fff;display:block">
+        <?php else: ?>
+          <div style="width:84px;height:84px;border-radius:16px;display:flex;align-items:center;justify-content:center;background:rgba(15,118,110,.12);color:#0f766e;font-weight:700;font-size:28px;border:1px solid var(--line)">
+            <?= h(strtoupper(u_substr(my_name(), 0, 1) ?: 'U')) ?>
+          </div>
+        <?php endif; ?>
+        <span style="position:absolute;right:-6px;bottom:-6px;width:28px;height:28px;border-radius:999px;background:var(--brand,#0f766e);color:#fff;display:flex;align-items:center;justify-content:center;font-size:13px;border:2px solid var(--surface,#fff);box-shadow:0 2px 6px rgba(0,0,0,.18)">&#128247;</span>
+      </label>
       <div style="display:grid;gap:8px;font-size:13.5px">
         <div>Name: <strong><?= h(my_name()) ?></strong></div>
         <div>Email: <strong><?= h($u['email'] ?: '-') ?></strong></div>
@@ -89,11 +92,11 @@ render_header('Profile', 'profile');
 
     <hr style="border:0;border-top:1px solid var(--divider);margin:16px 0">
     <h2><span class="accent"></span>Change Profile Photo</h2>
-    <form method="post" action="<?= h(page_url('profile')) ?>" enctype="multipart/form-data" style="display:grid;gap:12px">
+    <form method="post" action="<?= h(page_url('profile')) ?>" enctype="multipart/form-data" style="display:grid;gap:12px" id="profile-photo-form">
       <?= csrf_field() ?>
       <input type="hidden" name="action" value="update_photo">
-      <label class="field">Select photo (JPG, PNG, WEBP or GIF, max 5 MB)
-        <input name="profile_image" type="file" accept="image/jpeg,image/png,image/webp,image/gif" required>
+      <label class="field">Click the profile image above, or choose a file (JPG, PNG, WEBP or GIF, max 5 MB)
+        <input id="profile_image_input" name="profile_image" type="file" accept="image/jpeg,image/png,image/webp,image/gif" required onchange="if(this.files.length){this.form.submit();}">
       </label>
       <button class="btn primary" type="submit" style="justify-self:start">Upload Photo</button>
     </form>
