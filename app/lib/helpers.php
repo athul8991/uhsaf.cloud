@@ -316,6 +316,7 @@ function detect_file_mime(string $tmp): string
     if (str_starts_with($head, "\xFF\xD8\xFF")) return 'image/jpeg';
     if (str_starts_with($head, "\x89PNG\r\n\x1A\n")) return 'image/png';
     if (strlen($head) >= 12 && str_starts_with($head, 'RIFF') && substr($head, 8, 4) === 'WEBP') return 'image/webp';
+    if (str_starts_with($head, 'GIF87a') || str_starts_with($head, 'GIF89a')) return 'image/gif';
     return '';
 }
 
@@ -347,6 +348,7 @@ function save_uploaded_document(string $field, array $allowedMimes = ['applicati
         'image/jpeg' => 'jpg',
         'image/png' => 'png',
         'image/webp' => 'webp',
+        'image/gif' => 'gif',
         default => 'bin',
     };
 

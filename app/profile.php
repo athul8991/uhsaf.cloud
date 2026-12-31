@@ -6,30 +6,66 @@ require_login();
 
 $u = current_user();
 $error = '';
+$photoError = '';
 if (is_post()) {
     verify_csrf();
-    $current = (string) post('current_password', '');
-    $new = (string) post('new_password', '');
-    $confirm = (string) post('confirm_password', '');
-    if (strlen($new) < 6) $error = 'New password must be at least 6 characters.';
-    elseif ($new !== $confirm) $error = 'New passwords do not match.';
-    else {
-        $account = $u['email'] ?: $u['name'];
-        $res = change_account_password($account, $current, $new);
-        if ($res['ok']) flash('success', $res['message']);
-        else $error = $res['message'];
+    $action = (string) post('action', '');
+    $hasPhoto = isset($_FILES['profile_image']) && (int) ($_FILES['profile_image']['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE;
+    if ($action === 'update_photo' || ($hasPhoto && $action !== 'change_password')) {
+        try {
+            $path = save_uploaded_document(
+                'profile_image',
+                ['image/jpeg', 'image/png', 'image/webp', 'image/gif'],
+                5 * 1024 * 1024,
+                'profile'
+            );
+            if ($path === null) {
+                $photoError = 'Please select a profile photo.';
+            } else {
+                $empId = my_employee_record_id();
+                if ($empId) {
+                    store()->update('employees', $empId, ['profile_image' => $path]);
+                } else {
+                    $accountTable = match (role()) {
+                        'super_admin' => 'super_admins',
+                        'admin' => 'admins',
+                        default => 'users',
+                    };
+                    store()->update($accountTable, $u['id'], ['profile_image' => $path]);
+                }
+                $_SESSION['user']['profile_image'] = $path;
+                flash('success', 'Profile photo updated.');
+                redirect('profile');
+            }
+        } catch (Throwable $e) {
+            $photoError = $e->getMessage();
+        }
+    } else {
+        $current = (string) post('current_password', '');
+        $new = (string) post('new_password', '');
+        $confirm = (string) post('confirm_password', '');
+        if (strlen($new) < 6) $error = 'New password must be at least 6 characters.';
+        elseif ($new !== $confirm) $error = 'New passwords do not match.';
+        else {
+            $account = $u['email'] ?: $u['name'];
+            $res = change_account_password($account, $current, $new);
+            if ($res['ok']) flash('success', $res['message']);
+            else $error = $res['message'];
+        }
     }
 }
 
 $emp = my_employee_record_id() ? store()->get('employees', my_employee_record_id()) : null;
 $profileSrc = $emp ? public_file_url($emp['profile_image'] ?? '') : '';
+if ($profileSrc === '') $profileSrc = public_file_url($u['profile_image'] ?? '');
 
 render_header('Profile', 'profile');
 ?>
 <div class="page-head">
-  <div><h1>Profile</h1><div class="sub">Your UHSAF account &amp; password</div></div>
+  <div><h1>Profile</h1><div class="sub">Your UHSAF account, photo &amp; password</div></div>
 </div>
 <?php if ($error): ?><div class="alert error"><?= h($error) ?></div><?php endif; ?>
+<?php if ($photoError): ?><div class="alert error"><?= h($photoError) ?></div><?php endif; ?>
 
 <div class="grid-2">
   <section class="card">
@@ -50,6 +86,18 @@ render_header('Profile', 'profile');
         <div>Account status: <strong><?= badge('Active') ?></strong></div>
       </div>
     </div>
+
+    <hr style="border:0;border-top:1px solid var(--divider);margin:16px 0">
+    <h2><span class="accent"></span>Change Profile Photo</h2>
+    <form method="post" action="<?= h(page_url('profile')) ?>" enctype="multipart/form-data" style="display:grid;gap:12px">
+      <?= csrf_field() ?>
+      <input type="hidden" name="action" value="update_photo">
+      <label class="field">Select photo (JPG, PNG, WEBP or GIF, max 5 MB)
+        <input name="profile_image" type="file" accept="image/jpeg,image/png,image/webp,image/gif" required>
+      </label>
+      <button class="btn primary" type="submit" style="justify-self:start">Upload Photo</button>
+    </form>
+
     <?php if ($emp): ?>
       <hr style="border:0;border-top:1px solid var(--divider);margin:16px 0">
       <h2><span class="accent"></span>Linked Employee Record</h2>
@@ -69,7 +117,6 @@ render_header('Profile', 'profile');
           $docs = [
             'Aadhaar' => public_file_url($emp['aadhaar_file'] ?? ''),
             'PAN' => public_file_url($emp['pan_file'] ?? ''),
-            'Certificate' => public_file_url($emp['certificate_file'] ?? ''),
           ];
           foreach ($docs as $label => $url):
             $view = $url !== '' ? page_url('download') . '?file=' . rawurlencode($url) : '';
@@ -87,6 +134,28 @@ render_header('Profile', 'profile');
             </div>
           </div>
         <?php endforeach; ?>
+        <?php $certs = employee_certificate_items($emp['certificate_file'] ?? null); ?>
+        <?php if (!$certs): ?>
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
+            <strong>Certificates</strong><span style="color:var(--text-muted)">Not uploaded</span>
+          </div>
+        <?php else: foreach ($certs as $cert):
+          $curl = (string) ($cert['file'] ?? '');
+          $view = $curl !== '' ? page_url('download') . '?file=' . rawurlencode($curl) : '';
+          $dl = $view !== '' ? $view . '&download=1' : '';
+        ?>
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
+            <strong><?= h(trim((string) ($cert['title'] ?? 'Certificate'))) ?></strong>
+            <div>
+              <?php if ($view !== ''): ?>
+                <a class="btn sm ghost" href="<?= h($view) ?>" target="_blank" rel="noopener">View</a>
+                <a class="btn sm blue" href="<?= h($dl) ?>">Download</a>
+              <?php else: ?>
+                <span style="color:var(--text-muted)">Not uploaded</span>
+              <?php endif; ?>
+            </div>
+          </div>
+        <?php endforeach; endif; ?>
       </div>
     <?php endif; ?>
   </section>
@@ -95,6 +164,7 @@ render_header('Profile', 'profile');
     <h2><span class="accent"></span>Change Password</h2>
     <form method="post" action="<?= h(page_url('profile')) ?>" style="display:grid;gap:13px">
       <?= csrf_field() ?>
+      <input type="hidden" name="action" value="change_password">
       <label class="field">Current password <input name="current_password" type="password" required></label>
       <label class="field">New password <input name="new_password" type="password" minlength="6" required></label>
       <label class="field">Confirm new password <input name="confirm_password" type="password" minlength="6" required></label>

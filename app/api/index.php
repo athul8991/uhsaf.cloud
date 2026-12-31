@@ -220,6 +220,22 @@ try {
         api_json(api_employee_payload($emp) + ['employee' => api_employee_payload($emp)]);
     }
 
+    // ---------- Profile photo ----------
+    if (in_array($resource, ['profile', 'me'], true) && ($parts[1] ?? '') === 'photo' && $method === 'POST') {
+        $emp = api_require_employee();
+        $photo = api_upload_photo('photo', 'profile');
+        if (!$photo) api_error('Please select a profile photo.', 400, 'PHOTO_REQUIRED');
+        store()->update('employees', $emp['id'], ['profile_image' => $photo]);
+        $emp['profile_image'] = $photo;
+        api_json([
+            'success' => true,
+            'message' => 'Profile photo updated.',
+            'profile_image' => $photo,
+            'profile_image_url' => $photo,
+            'employee' => api_employee_payload($emp),
+        ]);
+    }
+
     // ---------- School visits ----------
     if ($resource === 'visits' && $method === 'GET') {
         $emp = api_require_employee();

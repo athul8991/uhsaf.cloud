@@ -214,6 +214,8 @@ function api_employee_payload(array $emp): array
         'status' => (string) ($emp['status'] ?? 'Active'),
         'department_name' => (string) ($emp['department_name'] ?? ''),
         'designation_name' => (string) ($emp['designation_name'] ?? ''),
+        'profile_image' => public_file_url($emp['profile_image'] ?? ''),
+        'profile_image_url' => public_file_url($emp['profile_image'] ?? ''),
     ];
 }
 
@@ -243,11 +245,11 @@ function api_paginate(array $rows, int $page = 1, int $pageSize = 100): array
     ];
 }
 
-/** Save the multipart `photo` file under public/uploads and return its public path. */
-function api_upload_photo(): ?string
+/** Save a multipart image under public/uploads and return its public path. */
+function api_upload_photo(string $field = 'photo', ?string $namePrefix = null): ?string
 {
-    if (empty($_FILES['photo']) || !is_array($_FILES['photo'])) return null;
-    $file = $_FILES['photo'];
+    if (empty($_FILES[$field]) || !is_array($_FILES[$field])) return null;
+    $file = $_FILES[$field];
     if ((int) ($file['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK) return null;
     $tmp = (string) ($file['tmp_name'] ?? '');
     if ($tmp === '' || !is_uploaded_file($tmp)) return null;
@@ -263,6 +265,7 @@ function api_upload_photo(): ?string
             finfo_close($finfo);
         }
     }
+    if ($mime === '') $mime = function_exists('detect_file_mime') ? detect_file_mime($tmp) : '';
     if ($mime === '') $mime = (string) ($file['type'] ?? '');
     $ext = match ($mime) {
         'image/jpeg' => 'jpg',
@@ -275,7 +278,10 @@ function api_upload_photo(): ?string
 
     $dir = dirname(__DIR__, 2) . '/public/uploads';
     if (!is_dir($dir)) @mkdir($dir, 0755, true);
-    $name = date('Ymd_His') . '_' . bin2hex(random_bytes(6)) . '.' . $ext;
+    $prefix = $namePrefix !== null
+        ? strtolower(trim(preg_replace('/[^A-Za-z0-9_-]+/', '_', $namePrefix) ?? '', '_')) . '_'
+        : '';
+    $name = $prefix . date('Ymd_His') . '_' . bin2hex(random_bytes(6)) . '.' . $ext;
     if (!move_uploaded_file($tmp, $dir . '/' . $name)) {
         api_error('Could not save uploaded photo.', 500, 'UPLOAD_FAILED');
     }
