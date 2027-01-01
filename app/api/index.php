@@ -220,12 +220,25 @@ try {
         api_json(api_employee_payload($emp) + ['employee' => api_employee_payload($emp)]);
     }
 
-    // ---------- Profile photo ----------
+    // ---------- Profile photo (employee profile only) ----------
     if (in_array($resource, ['profile', 'me'], true) && ($parts[1] ?? '') === 'photo' && $method === 'POST') {
         $emp = api_require_employee();
         $photo = api_upload_photo('photo', 'profile');
         if (!$photo) api_error('Please select a profile photo.', 400, 'PHOTO_REQUIRED');
-        store()->update('employees', $emp['id'], ['profile_image' => $photo]);
+        $oldPhoto = public_file_url($emp['profile_image'] ?? '');
+        try {
+            store()->update('employees', $emp['id'], ['profile_image' => $photo]);
+        } catch (Throwable $e) {
+            delete_public_upload($photo);
+            $msg = $e->getMessage();
+            if (stripos($msg, 'profile_image') !== false && stripos($msg, 'Unknown column') !== false) {
+                api_error('Database table `employees` is missing the `profile_image` column. Run: ALTER TABLE `employees` ADD COLUMN profile_image VARCHAR(255) DEFAULT NULL;', 500, 'PROFILE_IMAGE_COLUMN_MISSING');
+            }
+            throw $e;
+        }
+        if ($oldPhoto !== '' && $oldPhoto !== public_file_url($photo)) {
+            delete_public_upload($oldPhoto);
+        }
         $emp['profile_image'] = $photo;
         api_json([
             'success' => true,

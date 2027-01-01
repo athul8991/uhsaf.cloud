@@ -10,11 +10,21 @@ if (is_post()) {
     $action = (string) post('action', 'save');
     try {
         if ($action === 'delete' && is_super()) {
+            $delEmp = store()->get('employees', (string) post('id'));
+            $delEmail = strtolower(trim((string) ($delEmp['email'] ?? '')));
             foreach (store()->list('users') as $u) {
                 if ((string) ($u['employee_id'] ?? '') === (string) post('id')) {
                     store()->destroy('users', $u['id']);
                 }
             }
+            if ($delEmail !== '') {
+                foreach (store()->list('admins') as $a) {
+                    if (strtolower(trim((string) ($a['email'] ?? ''))) === $delEmail) {
+                        store()->destroy('admins', $a['id']);
+                    }
+                }
+            }
+            if ($delEmp) delete_public_upload($delEmp['profile_image'] ?? '');
             noco()->destroy('employees', post('id'));
             flash('success', 'Employee deleted.');
             redirect('employees');
@@ -32,30 +42,73 @@ if (is_post()) {
             'background_verification_notes' => trim((string) post('background_verification_notes', '')) ?: null,
         ];
         $id = (string) post('id', '');
-        foreach (['aadhaar_file' => 'aadhaar_file', 'pan_file' => 'pan_file'] as $field => $column) {
-            $path = save_uploaded_document($field, ['application/pdf']);
-            if ($path !== null) $data[$column] = $path;
-        }
-        $existingCertificates = [];
         $existingEmployee = null;
         if ($id !== '') {
             $existingEmployee = store()->get('employees', $id);
+        }
+
+        // Aadhaar / PAN: replace on new upload, or delete when requested.
+        $deleteAadhaar = is_admin() && $id !== '' && (string) post('delete_aadhaar_file', '') === '1';
+        $deletePan = is_admin() && $id !== '' && (string) post('delete_pan_file', '') === '1';
+        $oldAadhaar = public_file_url($existingEmployee['aadhaar_file'] ?? '');
+        $oldPan = public_file_url($existingEmployee['pan_file'] ?? '');
+        foreach (['aadhaar_file' => 'aadhaar_file', 'pan_file' => 'pan_file'] as $field => $column) {
+            $path = save_uploaded_document($field, ['application/pdf']);
+            if ($path !== null) {
+                $data[$column] = $path;
+                // old file deleted after successful save
+            }
+        }
+        if ($deleteAadhaar && !isset($data['aadhaar_file'])) {
+            $data['aadhaar_file'] = null;
+        }
+        if ($deletePan && !isset($data['pan_file'])) {
+            $data['pan_file'] = null;
+        }
+
+        // Certificates: remove selected existing items, then append any new uploads.
+        $existingCertificates = [];
+        if ($existingEmployee) {
             $existingCertificates = employee_certificate_items($existingEmployee['certificate_file'] ?? null);
         }
-        $newCertificates = save_employee_certificate_uploads($existingCertificates);
-        if (!empty($newCertificates)) {
-            // New uploads append; existing files remain available.
-            $data['certificate_file'] = json_encode($newCertificates, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        $deleteCertIndexes = array_values(array_unique(array_map('intval', (array) ($_POST['delete_certificate_indexes'] ?? []))));
+        $keptCertificates = [];
+        $deletedCertificatePaths = [];
+        foreach ($existingCertificates as $idx => $cert) {
+            if (in_array($idx, $deleteCertIndexes, true)) {
+                $p = public_file_url($cert['file'] ?? '');
+                if ($p !== '') $deletedCertificatePaths[] = $p;
+                continue;
+            }
+            $keptCertificates[] = $cert;
         }
-        $profileImage = save_uploaded_document('profile_image', ['image/jpeg', 'image/png', 'image/webp'], 5 * 1024 * 1024);
-        if ($profileImage !== null) $data['profile_image'] = $profileImage;
+        $newCertificates = save_employee_certificate_uploads($keptCertificates);
+        $certChanged = !empty($deleteCertIndexes) || count($newCertificates) !== count($keptCertificates);
+        if ($certChanged) {
+            $data['certificate_file'] = $newCertificates ? json_encode(array_values($newCertificates), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) : null;
+        }
+
+        // Profile image: replace on upload, or delete when requested.
+        $deleteProfile = is_admin() && $id !== '' && (string) post('delete_profile_image', '') === '1';
+        $profileImage = save_uploaded_document('profile_image', ['image/jpeg', 'image/png', 'image/webp', 'image/gif'], 5 * 1024 * 1024);
+        $oldProfileImage = public_file_url($existingEmployee['profile_image'] ?? '');
+        if ($profileImage !== null) {
+            $data['profile_image'] = $profileImage;
+        } elseif ($deleteProfile) {
+            $data['profile_image'] = null;
+        }
         if ($data['full_name'] === '') throw new RuntimeException('Full name is required.');
         $password = (string) post('password', '');
         $passwordConfirm = (string) post('password_confirm', '');
         $username = trim((string) post('username', ''));
+        $portalAccess = is_super() ? (string) post('portal_access', 'employee') : 'employee';
+        if (!in_array($portalAccess, ['employee', 'admin'], true)) $portalAccess = 'employee';
         if ($password !== '' || $passwordConfirm !== '') {
             if (strlen($password) < 6) throw new RuntimeException('Password must be at least 6 characters.');
             if ($password !== $passwordConfirm) throw new RuntimeException('Passwords do not match.');
+        }
+        if (is_super() && $portalAccess === 'admin' && $password !== '') {
+            if ($data['email'] === '' && $username === '') throw new RuntimeException('Email or username is required to give admin portal access.');
         }
 
         if ($id !== '') {
@@ -93,29 +146,116 @@ if (is_post()) {
                     'status' => $accountStatus,
                 ]);
             }
-            flash('success', $password !== '' ? 'Employee updated and login password reset.' : 'Employee updated.');
+
+            // Super Admin can grant/revoke Admin portal access for an existing employee.
+            if (is_super()) {
+                $adminAccount = null;
+                foreach (store()->list('admins') as $a) {
+                    $aEmail = (string) ($a['email'] ?? '');
+                    $aUser = (string) ($a['username'] ?? '');
+                    if (($data['email'] !== '' && $aEmail !== '' && strcasecmp($aEmail, $data['email']) === 0)
+                        || ($username !== '' && $aUser !== '' && strcasecmp($aUser, $username) === 0)) {
+                        $adminAccount = $a; break;
+                    }
+                }
+                if ($portalAccess === 'admin') {
+                    $adminPatch = ['name' => $data['full_name'], 'status' => $accountStatus];
+                    if ($data['email'] !== '') $adminPatch['email'] = $data['email'];
+                    if ($username !== '') $adminPatch['username'] = $username;
+                    if ($password !== '') $adminPatch['password_hash'] = password_hash($password, PASSWORD_DEFAULT);
+                    if ($adminAccount) {
+                        store()->update('admins', $adminAccount['id'], $adminPatch);
+                    } else {
+                        if ($data['email'] === '' && $username === '') throw new RuntimeException('Email or username is required to give admin portal access.');
+                        if ($password === '') throw new RuntimeException('Set a password to create Admin portal access for this employee.');
+                        $login = $data['email'] !== '' ? $data['email'] : $username;
+                        $conflict = store()->findUserByAccount($login);
+                        if ($conflict && (string) ($conflict['_account_table'] ?? '') === 'users') {
+                            // Converting employee login to admin access (same person).
+                            store()->destroy('users', $conflict['id']);
+                            $conflict = null;
+                        }
+                        if ($conflict && (string) ($conflict['_account_table'] ?? '') !== 'admins') {
+                            throw new RuntimeException('An account with that email/username already exists.');
+                        }
+                        if (!$conflict) {
+                            store()->create('admins', [
+                                'name' => $data['full_name'],
+                                'email' => $data['email'] ?: ($username . '@uhsaf.local'),
+                                'username' => $username ?: null,
+                                'password_hash' => password_hash($password, PASSWORD_DEFAULT),
+                                'status' => $accountStatus,
+                            ]);
+                        }
+                    }
+                    // Admin privilege replaces employee portal login for this person.
+                    foreach (store()->list('users') as $u) {
+                        $sameEmp = (string) ($u['employee_id'] ?? '') === (string) $id;
+                        $sameEmail = $data['email'] !== '' && strcasecmp((string) ($u['email'] ?? ''), $data['email']) === 0;
+                        $sameUser = $username !== '' && strcasecmp((string) ($u['username'] ?? ''), $username) === 0;
+                        if ($sameEmp || $sameEmail || $sameUser) {
+                            store()->destroy('users', $u['id']);
+                        }
+                    }
+                } elseif ($adminAccount) {
+                    store()->destroy('admins', $adminAccount['id']);
+                }
+            }
+
+            // Delete replaced/removed files only after successful DB update.
+            if ($oldProfileImage !== '' && array_key_exists('profile_image', $data) && $oldProfileImage !== public_file_url($data['profile_image'] ?? '')) {
+                delete_public_upload($oldProfileImage);
+            }
+            if ($oldAadhaar !== '' && array_key_exists('aadhaar_file', $data) && $oldAadhaar !== public_file_url($data['aadhaar_file'] ?? '')) {
+                delete_public_upload($oldAadhaar);
+            }
+            if ($oldPan !== '' && array_key_exists('pan_file', $data) && $oldPan !== public_file_url($data['pan_file'] ?? '')) {
+                delete_public_upload($oldPan);
+            }
+            if (!empty($deletedCertificatePaths) && $certChanged) {
+                foreach ($deletedCertificatePaths as $p) delete_public_upload($p);
+            }
+            $msg = 'Employee updated.';
+            if ($password !== '') $msg = 'Employee updated and login password reset.';
+            if (is_super() && $portalAccess === 'admin') $msg = 'Employee updated with Admin portal access.';
+            flash('success', $msg);
         } else {
             $created = noco()->create('employees', $data);
             $newId = (string) ($created['id'] ?? '');
+            $accountStatus = strcasecmp($data['status'], 'Inactive') === 0 ? 'Inactive' : 'Active';
+            $makeAdmin = is_super() && $portalAccess === 'admin';
             if ($password !== '') {
                 if (strlen($password) < 6) throw new RuntimeException('Password must be at least 6 characters.');
                 $accountEmail = $data['email'];
-                if ($accountEmail === '' && $username === '') throw new RuntimeException('Email or username is required to create employee login.');
+                if ($accountEmail === '' && $username === '') throw new RuntimeException('Email or username is required to create portal login.');
                 $login = $accountEmail !== '' ? $accountEmail : $username;
-                if (store()->findUserByAccount($login)) throw new RuntimeException('An account with that email/username already exists.');
-                store()->create('users', [
-                    'name' => $data['full_name'],
-                    'email' => $accountEmail ?: ($username . '@uhsaf.local'),
-                    'username' => $username ?: null,
-                    'password_hash' => password_hash($password, PASSWORD_DEFAULT),
-                    'role' => 'employee',
-                    'employee_id' => $newId !== '' ? (int) $newId : null,
-                    'status' => strcasecmp($data['status'], 'Inactive') === 0 ? 'Inactive' : 'Active',
-                ]);
-                flash('success', 'Employee added with login account.');
-            } else {
-                flash('success', 'Employee added.');
+                $conflict = store()->findUserByAccount($login);
+                if ($conflict) throw new RuntimeException('An account with that email/username already exists.');
+                if ($makeAdmin) {
+                    store()->create('admins', [
+                        'name' => $data['full_name'],
+                        'email' => $accountEmail ?: ($username . '@uhsaf.local'),
+                        'username' => $username ?: null,
+                        'password_hash' => password_hash($password, PASSWORD_DEFAULT),
+                        'status' => $accountStatus,
+                    ]);
+                } else {
+                    store()->create('users', [
+                        'name' => $data['full_name'],
+                        'email' => $accountEmail ?: ($username . '@uhsaf.local'),
+                        'username' => $username ?: null,
+                        'password_hash' => password_hash($password, PASSWORD_DEFAULT),
+                        'role' => 'employee',
+                        'employee_id' => $newId !== '' ? (int) $newId : null,
+                        'status' => $accountStatus,
+                    ]);
+                }
+            } elseif ($makeAdmin) {
+                throw new RuntimeException('Set a password to create Admin portal access for this employee.');
             }
+            if ($makeAdmin && $password !== '') flash('success', 'Employee added with Admin portal access.');
+            elseif ($password !== '') flash('success', 'Employee added with login account.');
+            else flash('success', 'Employee added.');
         }
         redirect('employees');
     } catch (Throwable $e) {
@@ -125,6 +265,15 @@ if (is_post()) {
 }
 
 $rows = safe_list('employees');
+$adminAccess = [];
+if (is_super()) {
+    foreach (safe_list('admins') as $a) {
+        $email = strtolower(trim((string) ($a['email'] ?? '')));
+        $uname = strtolower(trim((string) ($a['username'] ?? '')));
+        if ($email !== '') $adminAccess['email:' . $email] = true;
+        if ($uname !== '') $adminAccess['user:' . $uname] = true;
+    }
+}
 $departments = safe_list('departments');
 $designations = safe_list('designations');
 $designationsByDept = [];
@@ -236,15 +385,31 @@ render_header('Employees', 'employees');
         <td><?= badge($e['status'] ?? 'Active') ?></td>
         <td><?= badge($e['background_verification'] ?? 'Pending') ?></td>
         <td class="row-actions">
-          <?php $empFill = [
+          <?php
+            $hasAdminAccess = false;
+            if (is_super()) {
+                $em = strtolower(trim((string) ($e['email'] ?? '')));
+                // username not stored on employees; match by email (admin login identity)
+                $hasAdminAccess = ($em !== '' && !empty($adminAccess['email:' . $em]));
+            }
+            $certItems = employee_certificate_items($e['certificate_file'] ?? null);
+            $empFill = [
               'id' => $e['id'], 'full_name' => $e['full_name'] ?? '', 'employee_id' => $e['employee_id'] ?? '',
               'email' => $e['email'] ?? '', 'phone' => $e['phone'] ?? '',
               'department_name' => $e['department_name'] ?? '', 'designation_name' => $e['designation_name'] ?? '',
               'joining_date' => substr((string) ($e['joining_date'] ?? ''), 0, 10),
               'status' => $e['status'] ?? 'Active', 'username' => '', 'password' => '', 'password_confirm' => '',
+              'portal_access' => $hasAdminAccess ? 'admin' : 'employee',
               'background_verification' => $e['background_verification'] ?? '',
               'background_verification_notes' => $e['background_verification_notes'] ?? '',
+              'profile_image' => public_file_url($e['profile_image'] ?? ''),
+              'aadhaar_file' => public_file_url($e['aadhaar_file'] ?? ''),
+              'pan_file' => public_file_url($e['pan_file'] ?? ''),
+              'certificate_items' => $certItems,
           ]; ?>
+          <?php if (is_super()): ?>
+            <span style="margin-right:6px"><?= badge($hasAdminAccess ? 'Admin Access' : 'Employee') ?></span>
+          <?php endif; ?>
           <a class="btn sm blue" href="<?= h(page_url('view-employee', ['id' => $e['id']])) ?>">View</a>
           <button class="btn sm ghost" <?= modal_open_attrs('emp-modal', $empFill, ['reset' => 1, 'mode' => 'edit', 'title' => 'Edit Employee', 'submit-label' => 'Save Employee']) ?>>Edit</button>
           <button class="btn sm ghost" <?= modal_open_attrs('emp-modal', $empFill, ['reset' => 1, 'mode' => 'reset', 'title' => 'Reset Employee Password', 'submit-label' => 'Reset Password', 'focus' => 'emp-new-password']) ?>>Reset Password</button>
@@ -271,7 +436,7 @@ render_header('Employees', 'employees');
       <div class="body"><div class="form-grid">
         <label class="field">Full name <input name="full_name" required value=""></label>
         <label class="field">Employee ID <input name="employee_id" placeholder="UHSAF001" value=""></label>
-        <label class="field full">Profile image <input name="profile_image" type="file" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp"><div style="margin-top:4px;color:var(--text-muted);font-size:11px">JPG/PNG/WEBP. Leave blank to keep current photo.</div></label>
+        <label class="field full">Profile image <input name="profile_image" type="file" accept="image/jpeg,image/png,image/webp,image/gif,.jpg,.jpeg,.png,.webp,.gif"><div style="margin-top:4px;color:var(--text-muted);font-size:11px">JPG/PNG/WEBP/GIF. Leave blank to keep current photo.</div></label>
         <label class="field">Email <input name="email" type="email" value=""></label>
         <label class="field">Phone <input name="phone" value=""></label>
         <label class="field">Department
@@ -293,6 +458,14 @@ render_header('Employees', 'employees');
             <option <?= $s === 'Active' ? 'selected' : '' ?>><?= $s ?></option>
           <?php endforeach; ?>
         </select></label>
+
+        <?php if (is_admin()): ?>
+        <div class="field full" id="emp-existing-docs" style="display:none;margin-top:4px;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--surface-muted,#f8fafc)">
+          <div style="font-weight:600;margin-bottom:8px">Existing uploaded files</div>
+          <div id="emp-existing-docs-body" style="display:flex;flex-direction:column;gap:10px;font-size:12px"></div>
+          <div style="margin-top:8px;color:var(--text-muted);font-size:11px">Tick "Delete" to remove a file when you save. Uploading a new file replaces the current one.</div>
+        </div>
+        <?php endif; ?>
 
         <div class="field full" style="margin-top:4px;color:var(--text-muted);font-size:12px">Documents (PDF). Uploading a new Aadhaar/PAN replaces the existing one; leave blank to keep current. Certificates can have a title and you can add multiple files.</div>
         <label class="field">Aadhaar (PDF) <input name="aadhaar_file" type="file" accept="application/pdf,.pdf"></label>
@@ -331,6 +504,16 @@ render_header('Employees', 'employees');
         <label class="field">Login username <input name="username" value="" placeholder="optional"></label>
         <label class="field">New portal password <input name="password" id="emp-new-password" type="password" minlength="6" autocomplete="new-password" placeholder="Set or reset employee password"></label>
         <label class="field">Confirm new password <input name="password_confirm" type="password" minlength="6" autocomplete="new-password" placeholder="Re-enter new password"></label>
+
+        <?php if (is_super()): ?>
+        <label class="field">Portal privilege (Super Admin only)
+          <select name="portal_access">
+            <option value="employee">Employee</option>
+            <option value="admin">Admin (give admin portal access)</option>
+          </select>
+          <div style="margin-top:4px;color:var(--text-muted);font-size:11px">Choose Admin to create/update this employee's Admin portal login (uses email/username + password). Choose Employee to remove Admin portal access.</div>
+        </label>
+        <?php endif; ?>
       </div></div>
       <footer>
         <button class="btn ghost" type="button" data-close-modal="emp-modal">Cancel</button>
@@ -343,7 +526,11 @@ render_header('Employees', 'employees');
 (function () {
   var wrap = document.getElementById('cert-rows');
   var addBtn = document.getElementById('add-cert-row');
+  var existingDocs = document.getElementById('emp-existing-docs');
+  var existingDocsBody = document.getElementById('emp-existing-docs-body');
   if (!wrap || !addBtn) return;
+  function esc(v) { return String(v == null ? '' : v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+  function fileUrl(path) { var p = String(path || '').trim(); return p ? '<?= h(page_url("download")) ?>?file=' + encodeURIComponent(p) : ''; }
   function refreshRemoveButtons() {
     var rows = wrap.querySelectorAll('.cert-row');
     rows.forEach(function (row) {
@@ -363,12 +550,46 @@ render_header('Employees', 'employees');
     row.querySelector('.cert-remove').addEventListener('click', function () { row.remove(); refreshRemoveButtons(); });
     return row;
   }
+  function docRow(label, name, path) {
+    if (!path) return '';
+    var url = fileUrl(path);
+    return '<div style="display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:8px 0;border-bottom:1px solid var(--line)">'
+      + '<div><strong>' + esc(label) + '</strong> <a class="btn sm ghost" href="' + esc(url) + '" target="_blank" rel="noopener">View</a></div>'
+      + '<label style="display:inline-flex;gap:6px;align-items:center;color:#b91c1c;font-weight:600"><input type="checkbox" name="' + esc(name) + '" value="1"> Delete</label></div>';
+  }
+  function renderExistingDocs(fill) {
+    if (!existingDocs || !existingDocsBody) return;
+    var html = '';
+    if (fill.profile_image) {
+      var purl = fileUrl(fill.profile_image);
+      html += '<div style="display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:8px 0;border-bottom:1px solid var(--line)">'
+        + '<div style="display:flex;gap:10px;align-items:center"><img src="' + esc(purl) + '" alt="Profile" style="width:40px;height:40px;border-radius:8px;object-fit:cover;border:1px solid var(--line)"><strong>Profile image</strong> <a class="btn sm ghost" href="' + esc(purl) + '" target="_blank" rel="noopener">View</a></div>'
+        + '<label style="display:inline-flex;gap:6px;align-items:center;color:#b91c1c;font-weight:600"><input type="checkbox" name="delete_profile_image" value="1"> Delete</label></div>';
+    }
+    html += docRow('Aadhaar', 'delete_aadhaar_file', fill.aadhaar_file);
+    html += docRow('PAN', 'delete_pan_file', fill.pan_file);
+    var certs = Array.isArray(fill.certificate_items) ? fill.certificate_items : [];
+    certs.forEach(function (cert, idx) {
+      var path = cert && cert.file ? String(cert.file) : '';
+      if (!path) return;
+      var title = (cert && cert.title) ? String(cert.title) : ('Certificate ' + (idx + 1));
+      var url = fileUrl(path);
+      html += '<div style="display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:8px 0;border-bottom:1px solid var(--line)">'
+        + '<div><strong>' + esc(title) + '</strong> <a class="btn sm ghost" href="' + esc(url) + '" target="_blank" rel="noopener">View</a></div>'
+        + '<label style="display:inline-flex;gap:6px;align-items:center;color:#b91c1c;font-weight:600"><input type="checkbox" name="delete_certificate_indexes[]" value="' + idx + '"> Delete</label></div>';
+    });
+    existingDocsBody.innerHTML = html;
+    existingDocs.style.display = html ? '' : 'none';
+  }
   wrap.querySelectorAll('.cert-remove').forEach(function (btn) {
     btn.addEventListener('click', function () { var row = btn.closest('.cert-row'); if (row) { row.remove(); refreshRemoveButtons(); } });
   });
   addBtn.addEventListener('click', function () { wrap.appendChild(makeRow()); refreshRemoveButtons(); });
   document.querySelectorAll('[data-open-modal="emp-modal"]').forEach(function (btn) {
     btn.addEventListener('click', function () {
+      var fill = {};
+      try { fill = btn.dataset.fill ? JSON.parse(btn.dataset.fill) : {}; } catch (e) { fill = {}; }
+      var isEdit = (btn.dataset.mode === 'edit' || btn.dataset.mode === 'reset');
       setTimeout(function () {
         // Reset to one empty certificate row for a clean Add/Edit form (existing certs remain saved).
         wrap.innerHTML = '';
@@ -376,6 +597,7 @@ render_header('Employees', 'employees');
         row.querySelector('.cert-remove').style.display = 'none';
         wrap.appendChild(row);
         refreshRemoveButtons();
+        renderExistingDocs(isEdit ? fill : {});
       }, 0);
     });
   });

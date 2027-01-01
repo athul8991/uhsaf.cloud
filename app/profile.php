@@ -12,33 +12,44 @@ if (is_post()) {
     $action = (string) post('action', '');
     $hasPhoto = isset($_FILES['profile_image']) && (int) ($_FILES['profile_image']['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE;
     if ($action === 'update_photo' || ($hasPhoto && $action !== 'change_password')) {
-        try {
-            $path = save_uploaded_document(
-                'profile_image',
-                ['image/jpeg', 'image/png', 'image/webp', 'image/gif'],
-                5 * 1024 * 1024,
-                'profile'
-            );
-            if ($path === null) {
-                $photoError = 'Please select a profile photo.';
-            } else {
-                $empId = my_employee_record_id();
-                if ($empId) {
-                    store()->update('employees', $empId, ['profile_image' => $path]);
+        $empId = my_employee_record_id();
+        if (!$empId) {
+            $photoError = 'Profile photo is available for employee accounts only.';
+        } else {
+            try {
+                $path = save_uploaded_document(
+                    'profile_image',
+                    ['image/jpeg', 'image/png', 'image/webp', 'image/gif'],
+                    5 * 1024 * 1024,
+                    'profile'
+                );
+                if ($path === null) {
+                    $photoError = 'Please select a profile photo.';
                 } else {
-                    $accountTable = match (role()) {
-                        'super_admin' => 'super_admins',
-                        'admin' => 'admins',
-                        default => 'users',
-                    };
-                    store()->update($accountTable, $u['id'], ['profile_image' => $path]);
+                    $oldPhoto = '';
+                    try {
+                        $empRow = store()->get('employees', $empId) ?? [];
+                        $oldPhoto = public_file_url($empRow['profile_image'] ?? '');
+                        store()->update('employees', $empId, ['profile_image' => $path]);
+                        $_SESSION['user']['profile_image'] = $path;
+                        if ($oldPhoto !== '' && $oldPhoto !== public_file_url($path)) {
+                            delete_public_upload($oldPhoto);
+                        }
+                        flash('success', 'Profile photo updated.');
+                        redirect('profile');
+                    } catch (Throwable $e) {
+                        delete_public_upload($path); // remove newly uploaded file if DB update fails
+                        $msg = $e->getMessage();
+                        if (stripos($msg, 'profile_image') !== false && stripos($msg, 'Unknown column') !== false) {
+                            $photoError = "Database table `employees` is missing the `profile_image` column. Run this in phpMyAdmin: ALTER TABLE `employees` ADD COLUMN profile_image VARCHAR(255) DEFAULT NULL;";
+                        } else {
+                            throw $e;
+                        }
+                    }
                 }
-                $_SESSION['user']['profile_image'] = $path;
-                flash('success', 'Profile photo updated.');
-                redirect('profile');
+            } catch (Throwable $e) {
+                $photoError = $e->getMessage();
             }
-        } catch (Throwable $e) {
-            $photoError = $e->getMessage();
         }
     } else {
         $current = (string) post('current_password', '');
@@ -57,7 +68,7 @@ if (is_post()) {
 
 $emp = my_employee_record_id() ? store()->get('employees', my_employee_record_id()) : null;
 $profileSrc = $emp ? public_file_url($emp['profile_image'] ?? '') : '';
-if ($profileSrc === '') $profileSrc = public_file_url($u['profile_image'] ?? '');
+$canChangePhoto = $emp !== null;
 
 render_header('Profile', 'profile');
 ?>
@@ -71,7 +82,11 @@ render_header('Profile', 'profile');
   <section class="card">
     <h2><span class="accent"></span>Account</h2>
     <div style="display:flex;gap:16px;align-items:flex-start;margin-bottom:14px">
+      <?php if ($canChangePhoto): ?>
       <label for="profile_image_input" title="Change profile photo" style="position:relative;width:84px;height:84px;flex:0 0 84px;cursor:pointer;display:block">
+      <?php else: ?>
+      <div style="position:relative;width:84px;height:84px;flex:0 0 84px">
+      <?php endif; ?>
         <?php if ($profileSrc !== ''): ?>
           <img src="<?= h($profileSrc) ?>" alt="Profile" style="width:84px;height:84px;border-radius:16px;object-fit:cover;border:1px solid var(--line);background:#fff;display:block">
         <?php else: ?>
@@ -79,8 +94,8 @@ render_header('Profile', 'profile');
             <?= h(strtoupper(u_substr(my_name(), 0, 1) ?: 'U')) ?>
           </div>
         <?php endif; ?>
-        <span style="position:absolute;right:-6px;bottom:-6px;width:28px;height:28px;border-radius:999px;background:var(--brand,#0f766e);color:#fff;display:flex;align-items:center;justify-content:center;font-size:13px;border:2px solid var(--surface,#fff);box-shadow:0 2px 6px rgba(0,0,0,.18)">&#128247;</span>
-      </label>
+        <?php if ($canChangePhoto): ?><span style="position:absolute;right:-6px;bottom:-6px;width:28px;height:28px;border-radius:999px;background:var(--brand,#0f766e);color:#fff;display:flex;align-items:center;justify-content:center;font-size:13px;border:2px solid var(--surface,#fff);box-shadow:0 2px 6px rgba(0,0,0,.18)">&#128247;</span><?php endif; ?>
+      <?php if ($canChangePhoto): ?></label><?php else: ?></div><?php endif; ?>
       <div style="display:grid;gap:8px;font-size:13.5px">
         <div>Name: <strong><?= h(my_name()) ?></strong></div>
         <div>Email: <strong><?= h($u['email'] ?: '-') ?></strong></div>
@@ -90,6 +105,7 @@ render_header('Profile', 'profile');
       </div>
     </div>
 
+    <?php if ($canChangePhoto): ?>
     <hr style="border:0;border-top:1px solid var(--divider);margin:16px 0">
     <h2><span class="accent"></span>Change Profile Photo</h2>
     <form method="post" action="<?= h(page_url('profile')) ?>" enctype="multipart/form-data" style="display:grid;gap:12px" id="profile-photo-form">
@@ -100,6 +116,7 @@ render_header('Profile', 'profile');
       </label>
       <button class="btn primary" type="submit" style="justify-self:start">Upload Photo</button>
     </form>
+    <?php endif; ?>
 
     <?php if ($emp): ?>
       <hr style="border:0;border-top:1px solid var(--divider);margin:16px 0">

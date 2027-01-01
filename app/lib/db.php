@@ -206,9 +206,9 @@ final class Store
     }
 
     /** Look up an account across super_admins, admins and users (employee accounts). */
-    public function findUserByAccount(string $account): ?array
+    public function findUserByAccount(string $account, string $preferred = 'any'): ?array
     {
-        $cacheKey = strtolower($account);
+        $cacheKey = strtolower($account) . '|' . strtolower($preferred);
         if (array_key_exists($cacheKey, $this->accountCache)) return $this->accountCache[$cacheKey];
 
         $sources = [
@@ -216,6 +216,11 @@ final class Store
             'admins'       => 'admin',
             'users'        => 'employee',
         ];
+        if ($preferred === 'employee') {
+            $sources = ['users' => 'employee', 'super_admins' => 'super_admin', 'admins' => 'admin'];
+        } elseif ($preferred === 'admin') {
+            $sources = ['super_admins' => 'super_admin', 'admins' => 'admin', 'users' => 'employee'];
+        }
         $found = null;
         foreach ($sources as $table => $role) {
             $row = $this->query(
@@ -314,9 +319,9 @@ final class Store
             'our_events' => ['event_name','event_id','event_time','who','status','created_by'],
             'departments' => ['name','created_by'],
             'designations' => ['department_id','name'],
-            'super_admins' => ['name','email','username','password_hash','status','profile_image'],
-            'admins' => ['name','email','username','password_hash','status','profile_image'],
-            'users' => ['name','email','username','password_hash','role','employee_id','status','profile_image'],
+            'super_admins' => ['name','email','username','password_hash','status'],
+            'admins' => ['name','email','username','password_hash','status'],
+            'users' => ['name','email','username','password_hash','role','employee_id','status'],
             'api_tokens' => ['user_id','account_table','token_hash','last_used_at','revoked_at','revoked_reason'],
             'crash_reports' => ['name','email','issue','employee_record_id','employee_id'],
             'grievances' => ['employee_record_id','employee_id','employee_name','subject','message','status','admin_remarks','remarked_by','remarked_at'],

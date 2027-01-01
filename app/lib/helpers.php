@@ -305,6 +305,21 @@ function public_file_url($path): string
     return preg_match('#^(?:https?:|data:|/)#i', $p) ? $p : '/' . $p;
 }
 
+/** Delete a local uploaded file under public/uploads (safe no-op for empty/remote/missing paths). */
+function delete_public_upload($path): void
+{
+    $url = public_file_url($path);
+    if ($url === '' || !str_starts_with($url, '/uploads/')) return;
+    $rel = ltrim($url, '/'); // uploads/...
+    $base = realpath(__DIR__ . '/../../public/uploads');
+    $full = realpath(__DIR__ . '/../../public/' . $rel);
+    if ($base === false || $full === false) return;
+    $base = rtrim(str_replace('\\', '/', $base), '/') . '/';
+    $fullNorm = str_replace('\\', '/', $full);
+    if (!str_starts_with($fullNorm, $base) || !is_file($full)) return;
+    @unlink($full);
+}
+
 /** Detect MIME from file magic bytes (fallback when finfo/mime_content_type are unavailable). */
 function detect_file_mime(string $tmp): string
 {

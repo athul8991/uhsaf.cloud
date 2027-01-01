@@ -167,7 +167,7 @@ render_header($empName !== '' ? $empName : 'Employee Details', 'employees');
     </div>
     <div class="field full"><div style="font-weight:600;margin-bottom:6px">Certificates</div>
       <?php if (!$certificates): ?><span style="color:var(--text-muted)">Not uploaded</span><?php else: ?>
-        <div style="display:flex;flex-direction:column;gap:8px">
+        <div style="display:flex;flex-direction:row;gap:8px">
           <?php foreach ($certificates as $cert): $cpath = (string) ($cert['file'] ?? ''); $ctitle = trim((string) ($cert['title'] ?? 'Certificate')); ?>
             <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
               <strong style="min-width:120px"><?= h($ctitle) ?></strong>
